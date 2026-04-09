@@ -1,12 +1,7 @@
-"""Command-line interface for MelodyViz preprocessing.
+"""CLI for MelodyViz preprocessing (Phase 1).
 
 Usage:
-    python -m melody_viz <input_file> [--output animation_data.json] [--fps 24] [--x-speed 4.0]
-
-This runs Phase 1 of the pipeline:
-    Audio/MIDI → ParsedMusic → AnimationData → JSON file
-
-The output JSON can then be loaded by the Blender scene builder (Phase 2).
+    python -m melody_viz <input_file> [--output out.json] [--fps 24] [--x-speed 4.0]
 """
 
 from __future__ import annotations
@@ -21,16 +16,10 @@ def main(argv: list[str] | None = None) -> None:
         prog="melody-viz",
         description="MelodyViz: Convert music files into Blender animation data.",
     )
-    parser.add_argument(
-        "input", type=str,
-        help="Path to input music file (WAV, MP3, MIDI, etc.)",
-    )
-    parser.add_argument(
-        "--output", "-o", type=str, default=None,
-        help="Output JSON path (default: <input_stem>_animation.json)",
-    )
+    parser.add_argument("input", type=str, help="Path to music file (WAV, MP3, MIDI, etc.)")
+    parser.add_argument("--output", "-o", type=str, default=None, help="Output JSON path")
     parser.add_argument("--fps", type=int, default=24, help="Animation FPS (default: 24)")
-    parser.add_argument("--x-speed", type=float, default=4.0, help="X-axis speed in Blender units/sec")
+    parser.add_argument("--x-speed", type=float, default=4.0, help="X speed in Blender units/sec")
 
     args = parser.parse_args(argv)
 
@@ -58,7 +47,6 @@ def main(argv: list[str] | None = None) -> None:
     print(f"  Notes found: {len(music.notes)}")
     print(f"  Duration:    {music.duration:.1f}s")
     print(f"  BPM:         {music.estimated_bpm}")
-    print(f"  Time sig:    {music.time_signature}")
     treble = sum(1 for n in music.notes if n.staff == "treble")
     bass = sum(1 for n in music.notes if n.staff == "bass")
     print(f"  Treble:      {treble} notes")
@@ -68,7 +56,10 @@ def main(argv: list[str] | None = None) -> None:
     print("=" * 60)
     print("Phase 2: Animation Planning")
     print("=" * 60)
-    anim = plan_animation(music, fps=args.fps, x_speed=args.x_speed)
+    anim = plan_animation(
+        music, fps=args.fps, x_speed=args.x_speed,
+        audio_path=str(input_path),
+    )
     print(f"  Total frames:  {anim.total_frames}")
     print(f"  Ball tracks:   {len(anim.ball_tracks)}")
     for t in anim.ball_tracks:

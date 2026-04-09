@@ -329,13 +329,24 @@ spline.bezier_points[1].handle_left = Vector((x_mid, 0, z_peak))
 
 ### 4.1 核心运动模型
 
-#### 4.1.1 坐标系定义
+#### 4.1.1 坐标系定义（V2 确认版）
 
 ```
-X 轴 = 时间轴 / 谱面延伸方向（小球前进方向）
-Y 轴 = 谱表分离方向（高音谱 vs 低音谱）
-Z 轴 = 音高方向（谱线上下）+ 小球弹跳高度
+X 轴 = 时间轴（左→右），小球前进方向
+Z 轴 = 音高方向（下→上），五线谱竖立如墙壁
+Y 轴 = 深度方向（相机从 -Y 方向看向 +Y）
+
+大谱表 Z 布局（Grand Staff Layout）：
+  高音谱表 (treble)：Z = 6.0 ~ 10.0（5条线，间距1.0）
+  间隔区域：         Z = 4.0 ~ 6.0 （中央C附近）
+  低音谱表 (bass)：  Z = 0.0 ~ 4.0 （5条线，间距1.0）
+
+Y 轴深度分离：
+  高音谱表 Y = 0.0（前景）
+  低音谱表 Y = 1.5（稍后方，产生视觉深度）
 ```
+
+**视觉效果**：从正面看去，高音谱在上方，低音谱在下方，如同真实乐谱的大谱表排列。
 
 #### 4.1.2 运动规则
 
@@ -772,12 +783,107 @@ X 轨迹：触碰后在原地多停留 0.5 个节拍时间
 - **Blender 场景复杂度**：超过 10 万面时渲染变慢，需要优化几何体
 - **动画帧数**：一首 3 分钟的曲子 @30fps = 5400 帧
 
-### 6.2 开放问题
+### 6.2 开放问题（部分已解决）
 
-1. 是否支持实时预览（边播放边生成），还是先计算后渲染？
-2. 用户能否手动调整小球颜色/大小/轨迹？
-3. 是否支持导出为视频格式（MP4/MOV）或仅在 Blender 中查看？
-4. 多乐器（非钢琴）时如何处理？
+1. ~~是否支持实时预览~~ → **先计算后渲染**。Phase 1 离线计算 JSON，Phase 2 在 Blender 中构建。
+2. 用户能否手动调整小球颜色/大小/轨迹？→ 通过修改 JSON 或代码常量。
+3. ~~是否支持导出为视频格式~~ → **是**。Blender 可直接渲染为 MP4/MOV，音频已导入 Sequencer。
+4. 多乐器（非钢琴）时如何处理？→ V1 仅支持双谱表（高/低音），后续可扩展。
+
+---
+
+## 7. 音频同步机制详细规格（V2 新增）
+
+### 7.1 音频处理流水线
+
+```
+输入音频 (WAV/MP3/FLAC/OGG/MIDI)
+    │
+    ├─ MIDI 文件 → 直接用 pretty_midi 解析
+    │
+    └─ 音频文件 →
+         │
+         ├─ Step 1: librosa onset detection（精确到帧的音符起始时刻检测）
+         │    ├─ onset_strength(aggregate=median) → 鲁棒性
+         │    ├─ onset_detect(backtrack=True, delta=0.07) → 低阈值捕获弱音
+         │    └─ 输出: onset_times[] （秒为单位的精确时刻数组）
+         │
+         ├─ Step 2: librosa beat.beat_track → BPM 估计
+         │
+         ├─ Step 3: CQT 频谱分析 → 多音高检测
+         │    ├─ librosa.cqt(fmin=C2, n_bins=72, bins_per_octave=12)
+         │    ├─ 每个 onset 时刻提取频谱峰值
+         │    ├─ 支持和弦检测（最多 4 个同时音高）
+         │    └─ 回退: librosa.pyin 单音检测
+         │
+         └─ Step 4: 构建 NoteEvent 列表
+              ├─ pitch + start_time + end_time + velocity + staff
+              └─ staff = "treble" if pitch >= 60 else "bass"
+```
+
+### 7.2 精确同步保证
+
+| 阶段 | 精度 | 机制 |
+|------|------|------|
+| onset 检测 | ±23ms (512 hop / 22050 SR) | librosa onset_detect with backtrack |
+| 帧对齐 | ±1 frame (±42ms @24fps) | frame = int(onset_time * fps) |
+| Blender 播放 | 精确 | scene.sync_mode = 'AUDIO_SYNC' |
+| 关键帧插值 | BEZIER | 平滑但触点精确 |
+
+### 7.3 音频导入 Blender
+
+音频文件被导入 Blender 的 **Sequence Editor**，使得：
+- 播放动画时可以同时听到音乐
+- `AUDIO_SYNC` 模式确保播放速度与音频完全同步
+- 渲染输出可以包含音频轨道
+
+### 7.4 球-音符触碰精度
+
+每个 "active" 状态的关键帧对应一个检测到的 onset：
+- **frame = int(onset_time_sec × fps)**
+- **Z = pitch_to_z(detected_pitch, staff) + staff_z_offset**
+- **X = onset_time_sec × x_speed**
+
+球在该帧的位置精确地放在对应音符头上。前后的抛物线弧通过 BEZIER 插值平滑过渡。
+
+---
+
+## 8. 渲染与视觉效果规格（V2 新增）
+
+### 8.1 渲染引擎
+
+**Blender EEVEE_NEXT**（Blender 4.x 默认实时渲染引擎）
+
+### 8.2 Bloom 效果
+
+通过 **Compositor Glare Node** 实现（EEVEE_NEXT 不再内置 bloom）：
+```
+RenderLayers → Glare(BLOOM, threshold=0.3, quality=HIGH, size=8) → Composite
+```
+
+### 8.3 材质规格
+
+| 元素 | 着色器 | 关键参数 |
+|------|--------|---------|
+| 小球 | Emission + Glass (Add Shader) | emission=20, glass_ior=1.45 |
+| 五线谱线 | Principled BSDF + Emission | metallic=0.6, emission=0.5 |
+| 音符头 | Principled BSDF + Emission | base_color=(0.18,0.18,0.28), emission=1.0 |
+| 音符干 | Principled BSDF + Emission | base_color=(0.08,0.08,0.12), emission=0.3 |
+| 背景 | Background node | color=(0.015,0.015,0.04), strength=0.1 |
+
+### 8.4 相机
+
+- **镜头焦距**: 28mm（广角，同时看到两个谱表）
+- **位置**: (ball_x + 4, -14, 5.5)
+- **运动**: 跟随球的 X 坐标平移，4个关键帧/秒，BEZIER 平滑
+- **目标**: (ball_x + 4, 0.75, 5.0) — 看向两个谱表的中心
+
+### 8.5 灯光
+
+| 灯光 | 类型 | 能量 | 色温 |
+|------|------|------|------|
+| 主光 | Sun | 1.2 | 冷蓝 (0.85,0.90,1.0) |
+| 轮廓光 | Sun | 0.4 | 暖金 (1.0,0.85,0.7) |
 
 ---
 

@@ -1,129 +1,104 @@
-"""Music theory constants and trajectory math utilities."""
+"""Music theory constants and trajectory math.
+
+Coordinate system:
+  X = time (left → right, ball forward direction)
+  Z = pitch (down → up, staff vertical direction)
+  Y = depth (camera at -Y, looking toward +Y)
+
+Treble staff at Y=0, Bass staff at Y=Y_BASS_OFFSET (positive Y, behind treble).
+"""
 
 from __future__ import annotations
 
 import math
-from typing import Tuple
 
 # ---------------------------------------------------------------------------
-# Pitch → staff assignment
+# Coordinate system constants
 # ---------------------------------------------------------------------------
-MIDDLE_C = 60  # MIDI note number for C4
 
-def pitch_to_staff(pitch: int) -> str:
-    """Assign a MIDI pitch to 'treble' or 'bass' staff.
+STAFF_LINE_GAP = 1.0       # Blender units between adjacent staff lines
+TREBLE_Y = 0.0             # Treble staff Y position
+BASS_Y = 3.0               # Bass staff Y position (behind treble)
 
-    Convention: pitches >= C4 (60) → treble, < C4 → bass.
-    """
-    return "treble" if pitch >= MIDDLE_C else "bass"
+# Treble bottom line = E4(64), Bass bottom line = G2(43)
+TREBLE_BOTTOM_Z = 0.0      # Z coordinate of treble staff bottom line
+BASS_BOTTOM_Z = 0.0        # Z coordinate of bass staff bottom line
 
+MIDDLE_C = 60               # MIDI C4
 
 # ---------------------------------------------------------------------------
-# Pitch → Z coordinate  (vertical position on the staff)
+# Pitch mapping
 # ---------------------------------------------------------------------------
-STAFF_LINE_GAP = 1.0  # Blender units between adjacent staff lines
 
-# Treble staff: bottom line = E4 (64), top line = F5 (77)
-# Bass staff:   bottom line = G2 (43), top line = A3 (57)
-_TREBLE_BOTTOM_PITCH = 64  # E4
-_BASS_BOTTOM_PITCH = 43    # G2
-
-# Semitone-to-staff-position table (within an octave).
-# In standard notation each letter note occupies one "step" position,
-# and sharps/flats share the same position as the natural note.
 _PITCH_CLASS_POSITION = {
-    0: 0,   # C
-    1: 0,   # C#/Db
-    2: 1,   # D
-    3: 1,   # D#/Eb
-    4: 2,   # E
-    5: 3,   # F
-    6: 3,   # F#/Gb
-    7: 4,   # G
-    8: 4,   # G#/Ab
-    9: 5,   # A
-    10: 5,  # A#/Bb
-    11: 6,  # B
+    0: 0, 1: 0,   # C, C#
+    2: 1, 3: 1,   # D, D#
+    4: 2,          # E
+    5: 3, 6: 3,   # F, F#
+    7: 4, 8: 4,   # G, G#
+    9: 5, 10: 5,  # A, A#
+    11: 6,         # B
 }
 _STEPS_PER_OCTAVE = 7
 
+# Reference positions for staff placement
+_TREBLE_REF = 64  # E4 = treble bottom line
+_BASS_REF = 43    # G2 = bass bottom line
+
+
+def pitch_to_staff(pitch: int) -> str:
+    return "treble" if pitch >= MIDDLE_C else "bass"
+
 
 def pitch_to_z(pitch: int, staff: str) -> float:
-    """Map a MIDI pitch to a Z coordinate on the given staff.
+    """Map MIDI pitch to Z coordinate on the given staff.
 
-    Returns the Z position in Blender units (STAFF_LINE_GAP based).
-    The staff's bottom line is at Z = 0 for that staff; the caller
-    offsets by the staff's world-space Y position.
+    Z=0 is the bottom line of that staff.
+    Each staff line gap = STAFF_LINE_GAP.
     """
-    octave = pitch // 12 - 1  # MIDI octave: C4=60 → octave 4
+    octave = pitch // 12 - 1
     pc = pitch % 12
-    abs_position = octave * _STEPS_PER_OCTAVE + _PITCH_CLASS_POSITION[pc]
+    abs_pos = octave * _STEPS_PER_OCTAVE + _PITCH_CLASS_POSITION[pc]
 
-    if staff == "treble":
-        ref_oct = _TREBLE_BOTTOM_PITCH // 12 - 1
-        ref_pc = _TREBLE_BOTTOM_PITCH % 12
-        ref_pos = ref_oct * _STEPS_PER_OCTAVE + _PITCH_CLASS_POSITION[ref_pc]
-    else:
-        ref_oct = _BASS_BOTTOM_PITCH // 12 - 1
-        ref_pc = _BASS_BOTTOM_PITCH % 12
-        ref_pos = ref_oct * _STEPS_PER_OCTAVE + _PITCH_CLASS_POSITION[ref_pc]
+    ref = _TREBLE_REF if staff == "treble" else _BASS_REF
+    ref_oct = ref // 12 - 1
+    ref_pc = ref % 12
+    ref_pos = ref_oct * _STEPS_PER_OCTAVE + _PITCH_CLASS_POSITION[ref_pc]
 
-    steps = abs_position - ref_pos
-    return steps * STAFF_LINE_GAP * 0.5  # half-step = half a line gap
+    steps = abs_pos - ref_pos
+    return steps * STAFF_LINE_GAP * 0.5
 
-
-# ---------------------------------------------------------------------------
-# Velocity → visual parameters
-# ---------------------------------------------------------------------------
 
 def velocity_to_radius(velocity: int) -> float:
-    """Map MIDI velocity (0-127) to ball radius."""
-    return 0.25 + (velocity / 127.0) * 0.25  # range [0.25, 0.50]
+    return 0.25 + (velocity / 127.0) * 0.25
 
 
 def velocity_to_emission(velocity: int) -> float:
-    """Map MIDI velocity (0-127) to emission strength."""
-    return 2.0 + (velocity / 127.0) * 10.0  # range [2, 12]
+    return 3.0 + (velocity / 127.0) * 9.0
 
 
 # ---------------------------------------------------------------------------
-# Parabolic trajectory
+# Trajectory
 # ---------------------------------------------------------------------------
 
-def parabolic_z(
-    t: float,
-    t_start: float,
-    t_end: float,
-    z_start: float,
-    z_end: float,
-    apex_height: float = 3.0,
-) -> float:
-    """Compute Z at time *t* for a parabolic arc from z_start to z_end.
-
-    The arc peaks at apex_height above the midpoint Z.
-    """
-    if t_end <= t_start:
-        return z_start
-    frac = (t - t_start) / (t_end - t_start)
-    frac = max(0.0, min(1.0, frac))
-    linear = z_start + (z_end - z_start) * frac
-    # parabola: 4*h*x*(1-x) peaks at x=0.5
-    arc = 4.0 * apex_height * frac * (1.0 - frac)
+def parabolic_z(t, t0, t1, z0, z1, apex=3.0) -> float:
+    if t1 <= t0:
+        return z0
+    frac = max(0.0, min(1.0, (t - t0) / (t1 - t0)))
+    linear = z0 + (z1 - z0) * frac
+    arc = 4.0 * apex * frac * (1.0 - frac)
     return linear + arc
 
 
 def time_to_x(t: float, x_speed: float = 4.0) -> float:
-    """Convert a time (seconds) to X coordinate on the staff."""
     return t * x_speed
 
 
 # ---------------------------------------------------------------------------
-# Note name for debug / labels
+# Note names
 # ---------------------------------------------------------------------------
 
-_NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-
+_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 def pitch_to_name(pitch: int) -> str:
-    octave = pitch // 12 - 1
-    return f"{_NOTE_NAMES[pitch % 12]}{octave}"
+    return f"{_NAMES[pitch % 12]}{pitch // 12 - 1}"
