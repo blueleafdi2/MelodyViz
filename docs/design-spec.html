@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MelodyViz — 交互设计规格文档</title>
+<style>
+:root {
+  --bg: #0a0a1a;
+  --surface: #12122a;
+  --surface2: #1a1a3a;
+  --border: #2a2a5a;
+  --text: #e0e0f0;
+  --text-muted: #8888aa;
+  --treble: #d970ff;
+  --treble-glow: rgba(217,112,255,0.4);
+  --bass: #ffaa22;
+  --bass-glow: rgba(255,170,34,0.4);
+  --accent: #5588ff;
+  --staff-line: #666680;
+  --note-dark: #222233;
+  --success: #44cc88;
+  --warning: #ffcc44;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+}
+.container { max-width: 1400px; margin: 0 auto; padding: 40px 24px; }
+h1 { font-size: 42px; font-weight: 700; margin-bottom: 8px;
+  background: linear-gradient(135deg, var(--treble), var(--bass));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+h2 { font-size: 28px; font-weight: 600; margin: 48px 0 24px; padding-bottom: 12px;
+  border-bottom: 2px solid var(--border); }
+h3 { font-size: 20px; font-weight: 600; margin: 32px 0 16px; color: var(--accent); }
+p { margin-bottom: 16px; color: var(--text-muted); }
+.subtitle { font-size: 18px; color: var(--text-muted); margin-bottom: 40px; }
+.frame-grid { display: grid; grid-template-columns: 1fr; gap: 32px; }
+@media (min-width: 900px) { .frame-grid { grid-template-columns: 1fr 1fr; } }
+.frame {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.frame:hover { transform: translateY(-2px); box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
+.frame-full { grid-column: 1 / -1; }
+.frame-header {
+  padding: 16px 20px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 12px;
+}
+.frame-num {
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+.frame-title { font-size: 16px; font-weight: 600; }
+.frame-body { padding: 20px; }
+.frame-canvas {
+  background: var(--bg);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.frame-canvas svg { width: 100%; height: auto; display: block; }
+.spec-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+.spec-table th { text-align: left; padding: 8px 12px; background: var(--surface2);
+  color: var(--accent); font-weight: 600; border-bottom: 1px solid var(--border); }
+.spec-table td { padding: 8px 12px; border-bottom: 1px solid rgba(42,42,90,0.5); color: var(--text-muted); }
+.tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px;
+  font-weight: 600; margin-right: 4px; }
+.tag-treble { background: rgba(217,112,255,0.2); color: var(--treble); }
+.tag-bass { background: rgba(255,170,34,0.2); color: var(--bass); }
+.tag-split { background: rgba(68,204,136,0.2); color: var(--success); }
+.tag-merge { background: rgba(255,204,68,0.2); color: var(--warning); }
+.tag-idle { background: rgba(85,136,255,0.2); color: var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 24px 0; padding: 16px;
+  background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
+.legend-item { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.legend-dot { width: 16px; height: 16px; border-radius: 50%; }
+.legend-ring { width: 16px; height: 16px; border-radius: 50%; border: 3px solid; background: transparent; }
+.note-block { font-size: 14px; padding: 16px; background: var(--surface2);
+  border-radius: 8px; margin-top: 12px; border-left: 3px solid var(--accent); }
+.toc { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 24px; margin-bottom: 40px; }
+.toc a { color: var(--accent); text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+.toc-list { list-style: none; columns: 2; column-gap: 32px; }
+.toc-list li { padding: 4px 0; font-size: 14px; }
+@media (max-width: 600px) { .toc-list { columns: 1; } }
+.anim-ball {
+  animation: bounce 2s ease-in-out infinite;
+}
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-15px); }
+}
+.anim-pulse {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+.anim-split {
+  animation: splitGrow 2s ease-in-out infinite;
+}
+@keyframes splitGrow {
+  0%, 100% { r: 8; opacity: 1; }
+  50% { r: 12; opacity: 0.7; }
+}
+.flow-diagram { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.flow-box { padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+.flow-arrow { color: var(--text-muted); font-size: 18px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>MelodyViz 交互设计规格</h1>
+<p class="subtitle">音乐可视化 3D 动画 — 全部交互状态 & 边界 Case 设计文稿 v1.0</p>
+
+<!-- TOC -->
+<div class="toc">
+  <h3 style="margin-top:0">目录 — 18 个设计帧 + 28 个边界 Case</h3>
+  <ol class="toc-list">
+    <li><a href="#f1">Frame 1: 整体场景布局</a></li>
+    <li><a href="#f2">Frame 2: 五线谱 & 大谱表构造</a></li>
+    <li><a href="#f3">Frame 3: 音符 3D 构造规格</a></li>
+    <li><a href="#f4">Frame 4: 单球 → 单音符触碰</a></li>
+    <li><a href="#f5">Frame 5: 单球 → 休止 (idle)</a></li>
+    <li><a href="#f6">Frame 6: 分裂 — 1球→2球</a></li>
+    <li><a href="#f7">Frame 7: 分裂 — 1球→3球</a></li>
+    <li><a href="#f8">Frame 8: 合并 — 2球→1球</a></li>
+    <li><a href="#f9">Frame 9: 合并 — 3球→1球</a></li>
+    <li><a href="#f10">Frame 10: 部分分裂 2→3</a></li>
+    <li><a href="#f11">Frame 11: 部分合并 3→2</a></li>
+    <li><a href="#f12">Frame 12: 双谱表同时活跃</a></li>
+    <li><a href="#f13">Frame 13: 一谱触碰 + 一谱 idle</a></li>
+    <li><a href="#f14">Frame 14: 连音线 (Tie) 长按</a></li>
+    <li><a href="#f15">Frame 15: 力度变化 (Dynamics)</a></li>
+    <li><a href="#f16">Frame 16: 乐曲开头 — 球飞入</a></li>
+    <li><a href="#f17">Frame 17: 乐曲结尾 — 球飞出</a></li>
+    <li><a href="#f18">Frame 18: 密集段落 — 多球同时</a></li>
+  </ol>
+</div>
+
+<!-- Color Legend -->
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:var(--treble);box-shadow:0 0 8px var(--treble-glow)"></div> 高音谱小球 (Active)</div>
+  <div class="legend-item"><div class="legend-ring" style="border-color:var(--treble)"></div> 高音谱小球 (Idle/Ring)</div>
+  <div class="legend-item"><div class="legend-dot" style="background:var(--bass);box-shadow:0 0 8px var(--bass-glow)"></div> 低音谱小球 (Active)</div>
+  <div class="legend-item"><div class="legend-ring" style="border-color:var(--bass)"></div> 低音谱小球 (Idle/Ring)</div>
+  <div class="legend-item"><div class="legend-dot" style="background:var(--staff-line)"></div> 五线谱线</div>
+  <div class="legend-item"><div class="legend-dot" style="background:var(--note-dark)"></div> 音符</div>
+</div>
+
+<div class="frame-grid">
+
+<!-- ==================== FRAME 1 ==================== -->
+<div class="frame frame-full" id="f1">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 1</span>
+    <span class="frame-title">整体场景布局 — Grand Staff Overview</span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg">
+        <!-- Night sky background -->
+        <defs>
+          <radialGradient id="sky" cx="50%" cy="0%" r="80%">
+            <stop offset="0%" stop-color="#0a1030"/>
+            <stop offset="100%" stop-color="#050510"/>
+          </radialGradient>
+          <filter id="glow-treble">
+            <feGaussianBlur stdDeviation="4" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glow-bass">
+            <feGaussianBlur stdDeviation="4" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glow-big">
+            <feGaussianBlur stdDeviation="8" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <rect width="800" height="400" fill="url(#sky)"/>
+        <!-- Stars -->
+        <circle cx="100" cy="30" r="1" fill="#fff" opacity="0.6"/>
+        <circle cx="250" cy="50" r="0.8" fill="#fff" opacity="0.4"/>
+        <circle cx="400" cy="20" r="1.2" fill="#fff" opacity="0.5"/>
+        <circle cx="550" cy="40" r="0.7" fill="#fff" opacity="0.3"/>
+        <circle cx="700" cy="25" r="1" fill="#fff" opacity="0.5"/>
+        <circle cx="150" cy="60" r="0.5" fill="#fff" opacity="0.4"/>
+        <circle cx="650" cy="55" r="0.9" fill="#fff" opacity="0.3"/>
+
+        <!-- Treble Staff (upper) - 5 lines -->
+        <g stroke="#666680" stroke-width="1.5" opacity="0.8">
+          <line x1="50" y1="120" x2="750" y2="120"/>
+          <line x1="50" y1="136" x2="750" y2="136"/>
+          <line x1="50" y1="152" x2="750" y2="152"/>
+          <line x1="50" y1="168" x2="750" y2="168"/>
+          <line x1="50" y1="184" x2="750" y2="184"/>
+        </g>
+        <!-- Treble clef symbol -->
+        <text x="55" y="170" font-size="56" fill="#c8a832" font-family="serif" opacity="0.9">𝄞</text>
+
+        <!-- Bass Staff (lower) - 5 lines -->
+        <g stroke="#666680" stroke-width="1.5" opacity="0.8">
+          <line x1="50" y1="240" x2="750" y2="240"/>
+          <line x1="50" y1="256" x2="750" y2="256"/>
+          <line x1="50" y1="272" x2="750" y2="272"/>
+          <line x1="50" y1="288" x2="750" y2="288"/>
+          <line x1="50" y1="304" x2="750" y2="304"/>
+        </g>
+        <!-- Bass clef symbol -->
+        <text x="55" y="285" font-size="44" fill="#c8a832" font-family="serif" opacity="0.9">𝄢</text>
+
+        <!-- Bar lines -->
+        <g stroke="#555570" stroke-width="1">
+          <line x1="200" y1="120" x2="200" y2="184"/>
+          <line x1="200" y1="240" x2="200" y2="304"/>
+          <line x1="400" y1="120" x2="400" y2="184"/>
+          <line x1="400" y1="240" x2="400" y2="304"/>
+          <line x1="600" y1="120" x2="600" y2="184"/>
+          <line x1="600" y1="240" x2="600" y2="304"/>
+        </g>
+
+        <!-- Grand staff brace -->
+        <path d="M 48 120 Q 30 212 48 304" stroke="#888" stroke-width="3" fill="none"/>
+
+        <!-- Sample notes on treble staff -->
+        <ellipse cx="150" cy="168" rx="7" ry="5" fill="#222233"/>
+        <line x1="157" y1="168" x2="157" y2="140" stroke="#222233" stroke-width="2"/>
+        <ellipse cx="250" cy="152" rx="7" ry="5" fill="#222233"/>
+        <line x1="257" y1="152" x2="257" y2="124" stroke="#222233" stroke-width="2"/>
+        <ellipse cx="300" cy="144" rx="7" ry="5" fill="#222233"/>
+        <line x1="307" y1="144" x2="307" y2="116" stroke="#222233" stroke-width="2"/>
+        <ellipse cx="450" cy="160" rx="7" ry="5" fill="#222233"/>
+        <line x1="457" y1="160" x2="457" y2="132" stroke="#222233" stroke-width="2"/>
+        <ellipse cx="500" cy="136" rx="7" ry="5" fill="#222233"/>
+        <line x1="507" y1="136" x2="507" y2="108" stroke="#222233" stroke-width="2"/>
+
+        <!-- Sample notes on bass staff -->
+        <ellipse cx="150" cy="272" rx="7" ry="5" fill="#222233"/>
+        <line x1="143" y1="272" x2="143" y2="300" stroke="#222233" stroke-width="2"/>
+        <ellipse cx="250" cy="288" rx="7" ry="5" fill="#222233"/>
+        <line x1="243" y1="288" x2="243" y2="316" stroke="#222233" stroke-width="2"/>
+        <ellipse cx="450" cy="256" rx="7" ry="5" fill="#222233"/>
+        <line x1="443" y1="256" x2="443" y2="284" stroke="#222233" stroke-width="2"/>
+        <ellipse cx="450" cy="280" rx="7" ry="5" fill="#222233"/>
+
+        <!-- Treble ball (active) -->
+        <circle cx="300" cy="144" r="8" fill="var(--treble)" filter="url(#glow-treble)" class="anim-ball"/>
+        <!-- Bass balls (active) -->
+        <circle cx="250" cy="288" r="8" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="450" cy="256" r="8" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="450" cy="280" r="8" fill="var(--bass)" filter="url(#glow-bass)"/>
+
+        <!-- Labels -->
+        <text x="60" y="105" font-size="11" fill="#8888aa" font-weight="600">高音谱表 (Treble)</text>
+        <text x="60" y="225" font-size="11" fill="#8888aa" font-weight="600">低音谱表 (Bass)</text>
+        <text x="300" y="370" font-size="13" fill="#555" text-anchor="middle">← X 轴：时间方向 (小球前进方向) →</text>
+        <text x="780" y="212" font-size="11" fill="#555" text-anchor="end" transform="rotate(-90 780 212)">Z 轴：音高</text>
+      </svg>
+    </div>
+    <table class="spec-table">
+      <tr><th>参数</th><th>值</th><th>说明</th></tr>
+      <tr><td>线间距 (staff space)</td><td>16px (Blender: 1.0 unit)</td><td>所有比例的基准</td></tr>
+      <tr><td>谱表间距</td><td>56px (3.5 staff spaces)</td><td>高音谱底线 → 低音谱顶线</td></tr>
+      <tr><td>五线谱线粗</td><td>1.5px (0.04 unit)</td><td>金属质感</td></tr>
+      <tr><td>谱面延伸</td><td>根据曲目长度动态计算</td><td>BPM × 小节数 × 4 unit</td></tr>
+      <tr><td>背景</td><td>深蓝夜空 + 星星</td><td>HDRI 或渐变色</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ==================== FRAME 2 ==================== -->
+<div class="frame" id="f2">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 2</span>
+    <span class="frame-title">五线谱 & 大谱表构造</span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="300" fill="#050510"/>
+        <!-- Treble: 5 lines with measurements -->
+        <g stroke="#666680" stroke-width="1.5">
+          <line x1="40" y1="60" x2="360" y2="60"/>
+          <line x1="40" y1="76" x2="360" y2="76"/>
+          <line x1="40" y1="92" x2="360" y2="92"/>
+          <line x1="40" y1="108" x2="360" y2="108"/>
+          <line x1="40" y1="124" x2="360" y2="124"/>
+        </g>
+        <!-- Dimension: staff space -->
+        <line x1="25" y1="60" x2="25" y2="76" stroke="#5588ff" stroke-width="1"/>
+        <line x1="20" y1="60" x2="30" y2="60" stroke="#5588ff" stroke-width="1"/>
+        <line x1="20" y1="76" x2="30" y2="76" stroke="#5588ff" stroke-width="1"/>
+        <text x="10" y="72" font-size="9" fill="#5588ff" text-anchor="middle">1.0</text>
+
+        <!-- Middle C ledger line -->
+        <line x1="180" y1="140" x2="220" y2="140" stroke="#666680" stroke-width="1" stroke-dasharray="2"/>
+        <text x="235" y="144" font-size="9" fill="#ffaa22">Middle C (C4)</text>
+
+        <!-- Bass: 5 lines -->
+        <g stroke="#666680" stroke-width="1.5">
+          <line x1="40" y1="170" x2="360" y2="170"/>
+          <line x1="40" y1="186" x2="360" y2="186"/>
+          <line x1="40" y1="202" x2="360" y2="202"/>
+          <line x1="40" y1="218" x2="360" y2="218"/>
+          <line x1="40" y1="234" x2="360" y2="234"/>
+        </g>
+
+        <!-- Gap dimension -->
+        <line x1="375" y1="124" x2="375" y2="170" stroke="#d970ff" stroke-width="1"/>
+        <line x1="370" y1="124" x2="380" y2="124" stroke="#d970ff" stroke-width="1"/>
+        <line x1="370" y1="170" x2="380" y2="170" stroke="#d970ff" stroke-width="1"/>
+        <text x="390" y="150" font-size="9" fill="#d970ff">Gap: 3.5</text>
+
+        <!-- Total height dimension -->
+        <line x1="15" y1="60" x2="15" y2="234" stroke="#44cc88" stroke-width="1"/>
+        <text x="8" y="150" font-size="9" fill="#44cc88" transform="rotate(-90 8 150)">Total: ~11 spaces</text>
+
+        <!-- Note positions labeled -->
+        <text x="55" y="55" font-size="8" fill="#888">F5</text>
+        <text x="55" y="71" font-size="8" fill="#888">D5</text>
+        <text x="55" y="87" font-size="8" fill="#888">B4</text>
+        <text x="55" y="103" font-size="8" fill="#888">G4</text>
+        <text x="55" y="119" font-size="8" fill="#888">E4</text>
+
+        <text x="55" y="165" font-size="8" fill="#888">A3</text>
+        <text x="55" y="181" font-size="8" fill="#888">F3</text>
+        <text x="55" y="197" font-size="8" fill="#888">D3</text>
+        <text x="55" y="213" font-size="8" fill="#888">B2</text>
+        <text x="55" y="229" font-size="8" fill="#888">G2</text>
+
+        <text x="200" y="275" font-size="11" fill="#555" text-anchor="middle">大谱表 (Grand Staff) 音高映射</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>为什么是两个五线谱？</strong> 钢琴有 88 键（7+ 八度），单个五线谱仅覆盖 ~2 八度。大谱表将音域分为高音（右手）和低音（左手），通过中央 C 桥接。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 3 ==================== -->
+<div class="frame" id="f3">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 3</span>
+    <span class="frame-title">音符 3D 构造规格</span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 280" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="280" fill="#050510"/>
+        <!-- Whole note -->
+        <ellipse cx="60" cy="60" rx="10" ry="7" fill="none" stroke="#bbb" stroke-width="2"/>
+        <text x="60" y="85" font-size="10" fill="#888" text-anchor="middle">全音符</text>
+        <text x="60" y="96" font-size="8" fill="#555" text-anchor="middle">Torus</text>
+
+        <!-- Half note -->
+        <ellipse cx="140" cy="60" rx="10" ry="7" fill="none" stroke="#bbb" stroke-width="2"/>
+        <line x1="150" y1="60" x2="150" y2="25" stroke="#bbb" stroke-width="2"/>
+        <text x="140" y="85" font-size="10" fill="#888" text-anchor="middle">二分音符</text>
+        <text x="140" y="96" font-size="8" fill="#555" text-anchor="middle">Torus+Cyl</text>
+
+        <!-- Quarter note -->
+        <ellipse cx="220" cy="60" rx="10" ry="7" fill="#bbb"/>
+        <line x1="230" y1="60" x2="230" y2="25" stroke="#bbb" stroke-width="2"/>
+        <text x="220" y="85" font-size="10" fill="#888" text-anchor="middle">四分音符</text>
+        <text x="220" y="96" font-size="8" fill="#555" text-anchor="middle">Sphere+Cyl</text>
+
+        <!-- Eighth note -->
+        <ellipse cx="300" cy="60" rx="10" ry="7" fill="#bbb"/>
+        <line x1="310" y1="60" x2="310" y2="25" stroke="#bbb" stroke-width="2"/>
+        <path d="M 310 25 Q 320 35 315 45" stroke="#bbb" stroke-width="2" fill="none"/>
+        <text x="300" y="85" font-size="10" fill="#888" text-anchor="middle">八分音符</text>
+        <text x="300" y="96" font-size="8" fill="#555" text-anchor="middle">+Bezier旗</text>
+
+        <!-- Size specifications -->
+        <rect x="20" y="120" width="360" height="145" rx="8" fill="#12122a" stroke="#2a2a5a"/>
+        <text x="200" y="140" font-size="12" fill="#5588ff" text-anchor="middle" font-weight="600">3D 构造参数</text>
+        <text x="40" y="160" font-size="10" fill="#aaa">符头宽度: 0.8 unit (80% staff space)</text>
+        <text x="40" y="178" font-size="10" fill="#aaa">符头高度: 0.6 unit</text>
+        <text x="40" y="196" font-size="10" fill="#aaa">符干长度: 3.0~3.5 unit</text>
+        <text x="40" y="214" font-size="10" fill="#aaa">符干粗细: 0.06 unit</text>
+        <text x="40" y="232" font-size="10" fill="#aaa">空心音符: Torus(major=0.4, minor=0.08)</text>
+        <text x="40" y="250" font-size="10" fill="#aaa">实心音符: UV Sphere(scale=0.4, 0.3, 0.15)</text>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 4 ==================== -->
+<div class="frame" id="f4">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 4</span>
+    <span class="frame-title">单球 → 单音符触碰 <span class="tag tag-treble">Case 1</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="200" fill="#050510"/>
+        <!-- Staff lines -->
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="100" x2="380" y2="100"/>
+          <line x1="20" y1="116" x2="380" y2="116"/>
+          <line x1="20" y1="132" x2="380" y2="132"/>
+          <line x1="20" y1="148" x2="380" y2="148"/>
+          <line x1="20" y1="164" x2="380" y2="164"/>
+        </g>
+        <!-- Notes -->
+        <ellipse cx="120" cy="132" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="280" cy="116" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- Parabolic trajectory (dashed) -->
+        <path d="M 60 70 Q 120 132 120 132" stroke="var(--treble)" stroke-width="1" fill="none" stroke-dasharray="3" opacity="0.4"/>
+        <path d="M 120 132 Q 200 40 280 116" stroke="var(--treble)" stroke-width="1" fill="none" stroke-dasharray="3" opacity="0.4"/>
+        <path d="M 280 116 Q 340 50 380 70" stroke="var(--treble)" stroke-width="1" fill="none" stroke-dasharray="3" opacity="0.4"/>
+
+        <!-- Ball at contact point -->
+        <circle cx="120" cy="132" r="8" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <!-- Ripple effect -->
+        <circle cx="120" cy="132" r="15" fill="none" stroke="var(--treble)" stroke-width="1" opacity="0.4"/>
+        <circle cx="120" cy="132" r="22" fill="none" stroke="var(--treble)" stroke-width="0.5" opacity="0.2"/>
+
+        <!-- Ghost ball showing trajectory -->
+        <circle cx="200" cy="55" r="6" fill="var(--treble)" opacity="0.2"/>
+        <circle cx="280" cy="116" r="6" fill="var(--treble)" opacity="0.3"/>
+
+        <!-- Labels -->
+        <text x="120" y="185" font-size="9" fill="#d970ff" text-anchor="middle">触碰! (Active)</text>
+        <text x="200" y="45" font-size="9" fill="#888" text-anchor="middle">弹起最高点</text>
+        <text x="280" y="185" font-size="9" fill="#888" text-anchor="middle">下一个音符</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>行为：</strong>小球沿抛物线下落，在音符位置精确触碰。触碰瞬间 emission=8~10，产生涟漪扩散光环。弹起后沿抛物线飞向下一个音符。<br>
+      <strong>Z 轨迹：</strong>抛物线 ↘ 触碰 ↗ 抛物线，弹跳高度 = 3.0 staff spaces
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 5 ==================== -->
+<div class="frame" id="f5">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 5</span>
+    <span class="frame-title">单球 → 休止 (Idle) <span class="tag tag-idle">Case 2</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="200" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="120" x2="380" y2="120"/>
+          <line x1="20" y1="136" x2="380" y2="136"/>
+          <line x1="20" y1="152" x2="380" y2="152"/>
+          <line x1="20" y1="168" x2="380" y2="168"/>
+          <line x1="20" y1="184" x2="380" y2="184"/>
+        </g>
+        <!-- Rest symbol -->
+        <text x="200" y="160" font-size="28" fill="#555" text-anchor="middle">𝄽</text>
+        <text x="200" y="178" font-size="9" fill="#555" text-anchor="middle">休止符</text>
+
+        <!-- Ball in ring/idle mode floating above -->
+        <circle cx="120" cy="70" r="14" fill="none" stroke="var(--treble)" stroke-width="2.5" filter="url(#glow-treble)" opacity="0.6" class="anim-pulse"/>
+        <circle cx="200" cy="60" r="14" fill="none" stroke="var(--treble)" stroke-width="2.5" filter="url(#glow-treble)" opacity="0.5" class="anim-pulse"/>
+        <circle cx="280" cy="65" r="14" fill="none" stroke="var(--treble)" stroke-width="2.5" filter="url(#glow-treble)" opacity="0.6" class="anim-pulse"/>
+
+        <!-- Floating path -->
+        <path d="M 60 75 Q 120 55 200 60 Q 280 50 340 65" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="4" opacity="0.3"/>
+
+        <text x="200" y="40" font-size="10" fill="#5588ff" text-anchor="middle">Ring 形态 — 巡航高度</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>行为：</strong>遇到休止符时，小球不下落。变为空心环 (Ring/Torus) 形态，在谱面上方巡航高度保持正弦波前进。<br>
+      <strong>视觉变化：</strong>实心球 → 空心环，emission 从 8 降至 2~3，opacity 降至 0.6
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 6 ==================== -->
+<div class="frame" id="f6">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 6</span>
+    <span class="frame-title">分裂 — 1球→2球 <span class="tag tag-split">Case 3</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 220" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="220" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="100" x2="380" y2="100"/>
+          <line x1="20" y1="116" x2="380" y2="116"/>
+          <line x1="20" y1="132" x2="380" y2="132"/>
+          <line x1="20" y1="148" x2="380" y2="148"/>
+          <line x1="20" y1="164" x2="380" y2="164"/>
+        </g>
+        <!-- Chord: 2 notes at same X -->
+        <ellipse cx="300" cy="116" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="300" cy="148" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- Phase 1: Single ball approaching -->
+        <circle cx="80" cy="132" r="8" fill="var(--treble)" filter="url(#glow-treble)" opacity="0.9"/>
+        <text x="80" y="190" font-size="9" fill="#888" text-anchor="middle">Phase 1: 单球</text>
+
+        <!-- Phase 2: Expanding -->
+        <circle cx="180" cy="132" r="13" fill="var(--treble)" filter="url(#glow-big)" opacity="0.5" class="anim-split"/>
+        <text x="180" y="190" font-size="9" fill="#888" text-anchor="middle">Phase 2: 膨胀</text>
+
+        <!-- Phase 3: Split into 2 -->
+        <circle cx="300" cy="116" r="8" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="300" cy="148" r="8" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <!-- Light thread between -->
+        <line x1="300" y1="124" x2="300" y2="140" stroke="var(--treble)" stroke-width="0.5" opacity="0.4" stroke-dasharray="2"/>
+        <text x="300" y="190" font-size="9" fill="#d970ff" text-anchor="middle">Phase 3: 分裂完成</text>
+
+        <!-- Arrow showing trajectory -->
+        <path d="M 90 132 Q 140 100 180 132" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 190 125 Q 240 85 300 116" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 190 140 Q 240 170 300 148" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+
+        <text x="200" y="210" font-size="10" fill="#44cc88" text-anchor="middle">分裂距离: 1~2 staff spaces 内完成</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>时机：</strong>到达和弦 X 位置前 1 个 staff space 开始膨胀，在到达瞬间完成分裂。<br>
+      <strong>动画：</strong>scale 1.0 → 1.5（膨胀）→ 分裂 → 各 scale 恢复 1.0。分裂瞬间 emission spike 至 12。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 7 ==================== -->
+<div class="frame" id="f7">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 7</span>
+    <span class="frame-title">分裂 — 1球→3球 <span class="tag tag-split">Case 4</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 220" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="220" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="80" x2="380" y2="80"/>
+          <line x1="20" y1="96" x2="380" y2="96"/>
+          <line x1="20" y1="112" x2="380" y2="112"/>
+          <line x1="20" y1="128" x2="380" y2="128"/>
+          <line x1="20" y1="144" x2="380" y2="144"/>
+        </g>
+        <!-- 3-note chord (C-E-G) -->
+        <ellipse cx="310" cy="96" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="310" cy="120" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="310" cy="144" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- Single ball -->
+        <circle cx="60" cy="112" r="8" fill="var(--treble)" filter="url(#glow-treble)"/>
+
+        <!-- Expanding -->
+        <circle cx="160" cy="112" r="16" fill="var(--treble)" filter="url(#glow-big)" opacity="0.4"/>
+
+        <!-- 3 balls arrived -->
+        <circle cx="310" cy="96" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="310" cy="120" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="310" cy="144" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+
+        <!-- Trajectories -->
+        <path d="M 175 100 Q 240 60 310 96" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 175 112 Q 240 105 310 120" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 175 125 Q 240 160 310 144" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+
+        <!-- Ripples at each contact -->
+        <circle cx="310" cy="96" r="13" fill="none" stroke="var(--treble)" stroke-width="0.5" opacity="0.3"/>
+        <circle cx="310" cy="120" r="13" fill="none" stroke="var(--treble)" stroke-width="0.5" opacity="0.3"/>
+        <circle cx="310" cy="144" r="13" fill="none" stroke="var(--treble)" stroke-width="0.5" opacity="0.3"/>
+
+        <text x="60" y="170" font-size="9" fill="#888" text-anchor="middle">1 球</text>
+        <text x="160" y="170" font-size="9" fill="#888" text-anchor="middle">膨胀</text>
+        <text x="310" y="175" font-size="9" fill="#d970ff" text-anchor="middle">3 球触碰</text>
+        <text x="355" y="96" font-size="8" fill="#555">G4</text>
+        <text x="355" y="120" font-size="8" fill="#555">E4</text>
+        <text x="355" y="144" font-size="8" fill="#555">C4</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>和弦 C-E-G 三音同时：</strong>球在膨胀后一分为三，各自飞向对应音高位置。<br>
+      <strong>分配规则：</strong>按音高排序，最高音符 ← 最上方子球，最低音符 ← 最下方子球。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 8 ==================== -->
+<div class="frame" id="f8">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 8</span>
+    <span class="frame-title">合并 — 2球→1球 <span class="tag tag-merge">Case 6</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="200" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="80" x2="380" y2="80"/>
+          <line x1="20" y1="96" x2="380" y2="96"/>
+          <line x1="20" y1="112" x2="380" y2="112"/>
+          <line x1="20" y1="128" x2="380" y2="128"/>
+          <line x1="20" y1="144" x2="380" y2="144"/>
+        </g>
+        <!-- Target: 1 note -->
+        <ellipse cx="310" cy="112" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- Phase 1: 2 separate balls -->
+        <circle cx="60" cy="88" r="7" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="60" cy="136" r="7" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <text x="60" y="170" font-size="9" fill="#888" text-anchor="middle">2 球</text>
+
+        <!-- Phase 2: Approaching -->
+        <circle cx="180" cy="100" r="7" fill="var(--bass)" filter="url(#glow-bass)" opacity="0.7"/>
+        <circle cx="180" cy="124" r="7" fill="var(--bass)" filter="url(#glow-bass)" opacity="0.7"/>
+        <line x1="180" y1="107" x2="180" y2="117" stroke="var(--bass)" stroke-width="1" opacity="0.5" stroke-dasharray="2"/>
+        <text x="180" y="170" font-size="9" fill="#888" text-anchor="middle">靠近</text>
+
+        <!-- Phase 3: Merged -->
+        <circle cx="310" cy="112" r="9" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="310" cy="112" r="16" fill="none" stroke="var(--bass)" stroke-width="0.5" opacity="0.3"/>
+        <text x="310" y="170" font-size="9" fill="#ffaa22" text-anchor="middle">合并触碰</text>
+
+        <!-- Paths -->
+        <path d="M 67 88 Q 130 80 180 100" stroke="var(--bass)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 67 136 Q 130 140 180 124" stroke="var(--bass)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 187 107 Q 250 100 310 112" stroke="var(--bass)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>行为：</strong>2 球在 Z 轴相互靠近 → 接触融合 → 合并后略大（scale=1.2）→ 恢复正常 → 触碰单音符。<br>
+      <strong>光效：</strong>合并时两球间出现"吸引光丝"，合并完成时短暂闪光。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 9 ==================== -->
+<div class="frame" id="f9">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 9</span>
+    <span class="frame-title">合并 — 3球→1球 <span class="tag tag-merge">Case 7</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="200" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="80" x2="380" y2="80"/>
+          <line x1="20" y1="96" x2="380" y2="96"/>
+          <line x1="20" y1="112" x2="380" y2="112"/>
+          <line x1="20" y1="128" x2="380" y2="128"/>
+          <line x1="20" y1="144" x2="380" y2="144"/>
+        </g>
+        <ellipse cx="320" cy="112" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- 3 balls -->
+        <circle cx="50" cy="84" r="6" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="50" cy="112" r="6" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="50" cy="140" r="6" fill="var(--bass)" filter="url(#glow-bass)"/>
+
+        <!-- 2 balls (partial merge) -->
+        <circle cx="140" cy="96" r="7" fill="var(--bass)" filter="url(#glow-bass)" opacity="0.7"/>
+        <circle cx="140" cy="128" r="6" fill="var(--bass)" filter="url(#glow-bass)" opacity="0.5"/>
+
+        <!-- 1 ball (fully merged) -->
+        <circle cx="230" cy="112" r="9" fill="var(--bass)" filter="url(#glow-bass)" opacity="0.8"/>
+
+        <!-- Final contact -->
+        <circle cx="320" cy="112" r="8" fill="var(--bass)" filter="url(#glow-bass)"/>
+
+        <text x="50" y="170" font-size="8" fill="#888" text-anchor="middle">3球</text>
+        <text x="140" y="170" font-size="8" fill="#888" text-anchor="middle">→2球</text>
+        <text x="230" y="170" font-size="8" fill="#888" text-anchor="middle">→1球</text>
+        <text x="320" y="170" font-size="8" fill="#ffaa22" text-anchor="middle">触碰</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>分阶段合并：</strong>先相邻两球合并（3→2），再继续合并（2→1）。每次合并产生独立闪光。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 10 ==================== -->
+<div class="frame" id="f10">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 10</span>
+    <span class="frame-title">部分分裂 — 2球→3球 <span class="tag tag-split">Case 8</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="200" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="70" x2="380" y2="70"/>
+          <line x1="20" y1="86" x2="380" y2="86"/>
+          <line x1="20" y1="102" x2="380" y2="102"/>
+          <line x1="20" y1="118" x2="380" y2="118"/>
+          <line x1="20" y1="134" x2="380" y2="134"/>
+        </g>
+        <!-- 3 notes -->
+        <ellipse cx="300" cy="78" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="300" cy="102" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="300" cy="126" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- 2 starting balls -->
+        <circle cx="60" cy="86" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="60" cy="118" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+
+        <!-- Ball 1 stays, Ball 2 splits -->
+        <circle cx="300" cy="78" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="300" cy="102" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="300" cy="126" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+
+        <path d="M 67 86 Q 180 60 300 78" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 67 118 Q 150 95 200 108" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 200 100 Q 250 85 300 102" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 200 116 Q 250 135 300 126" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+
+        <!-- Split indicator -->
+        <circle cx="200" cy="108" r="11" fill="var(--treble)" filter="url(#glow-treble)" opacity="0.4"/>
+
+        <text x="60" y="155" font-size="9" fill="#888" text-anchor="middle">球A 保持</text>
+        <text x="200" y="155" font-size="9" fill="#44cc88" text-anchor="middle">球B 分裂→2</text>
+        <text x="300" y="155" font-size="9" fill="#d970ff" text-anchor="middle">共 3 球</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>决策逻辑：</strong>球A（靠近最高音符）保持不变→目标最高音。球B（靠近中低音符）分裂为 2→分别目标中音和低音。<br>
+      <strong>原则：</strong>距离目标音高最近的球优先匹配，剩余球负责分裂。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 11 ==================== -->
+<div class="frame" id="f11">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 11</span>
+    <span class="frame-title">部分合并 — 3球→2球 <span class="tag tag-merge">Case 9</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="200" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="70" x2="380" y2="70"/>
+          <line x1="20" y1="86" x2="380" y2="86"/>
+          <line x1="20" y1="102" x2="380" y2="102"/>
+          <line x1="20" y1="118" x2="380" y2="118"/>
+          <line x1="20" y1="134" x2="380" y2="134"/>
+        </g>
+        <ellipse cx="310" cy="86" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="310" cy="126" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- 3 starting balls -->
+        <circle cx="50" cy="78" r="6" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="50" cy="102" r="6" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="50" cy="126" r="6" fill="var(--bass)" filter="url(#glow-bass)"/>
+
+        <!-- 2 result balls -->
+        <circle cx="310" cy="86" r="8" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="310" cy="126" r="7" fill="var(--bass)" filter="url(#glow-bass)"/>
+
+        <text x="50" y="155" font-size="9" fill="#888" text-anchor="middle">3 球</text>
+        <text x="170" y="155" font-size="9" fill="#ffcc44" text-anchor="middle">球A+球B 合并</text>
+        <text x="310" y="155" font-size="9" fill="#ffaa22" text-anchor="middle">2 球触碰</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>决策：</strong>音高最接近的两个球合并（球A 高音 + 球B 中音 → 合并为 1），球C（低音）保持。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 12 ==================== -->
+<div class="frame frame-full" id="f12">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 12</span>
+    <span class="frame-title">双谱表同时活跃 <span class="tag tag-treble">Treble</span><span class="tag tag-bass">Bass</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 800 320" xmlns="http://www.w3.org/2000/svg">
+        <rect width="800" height="320" fill="#050510"/>
+        <!-- Treble staff -->
+        <g stroke="#444460" stroke-width="1">
+          <line x1="40" y1="60" x2="760" y2="60"/>
+          <line x1="40" y1="76" x2="760" y2="76"/>
+          <line x1="40" y1="92" x2="760" y2="92"/>
+          <line x1="40" y1="108" x2="760" y2="108"/>
+          <line x1="40" y1="124" x2="760" y2="124"/>
+        </g>
+        <!-- Bass staff -->
+        <g stroke="#444460" stroke-width="1">
+          <line x1="40" y1="190" x2="760" y2="190"/>
+          <line x1="40" y1="206" x2="760" y2="206"/>
+          <line x1="40" y1="222" x2="760" y2="222"/>
+          <line x1="40" y1="238" x2="760" y2="238"/>
+          <line x1="40" y1="254" x2="760" y2="254"/>
+        </g>
+        <text x="30" y="97" font-size="10" fill="#666" text-anchor="end">T</text>
+        <text x="30" y="227" font-size="10" fill="#666" text-anchor="end">B</text>
+
+        <!-- Treble notes: chord at x=300 -->
+        <ellipse cx="300" cy="76" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="300" cy="108" rx="6" ry="4.5" fill="#333"/>
+        <!-- Bass notes: 3 notes at x=300 -->
+        <ellipse cx="300" cy="206" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="300" cy="230" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="300" cy="254" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- More notes ahead -->
+        <ellipse cx="500" cy="92" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="500" cy="222" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- Treble balls: 2 balls touching notes -->
+        <circle cx="300" cy="76" r="8" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="300" cy="108" r="8" fill="var(--treble)" filter="url(#glow-treble)"/>
+
+        <!-- Bass balls: 3 balls touching notes -->
+        <circle cx="300" cy="206" r="8" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="300" cy="230" r="8" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="300" cy="254" r="8" fill="var(--bass)" filter="url(#glow-bass)"/>
+
+        <!-- X-sync indicator -->
+        <line x1="300" y1="50" x2="300" y2="270" stroke="#5588ff" stroke-width="1" stroke-dasharray="4" opacity="0.3"/>
+        <text x="305" y="47" font-size="9" fill="#5588ff">X 同步线</text>
+
+        <!-- Trajectories forward -->
+        <path d="M 308 76 Q 400 30 500 92" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 308 108 Q 400 60 500 92" stroke="var(--treble)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+        <path d="M 308 206 Q 400 180 500 222" stroke="var(--bass)" stroke-width="0.8" fill="none" stroke-dasharray="3" opacity="0.3"/>
+
+        <text x="400" y="160" font-size="12" fill="#555" text-anchor="middle">↑ 高音谱: 2球 | ↓ 低音谱: 3球 — X 值始终相同</text>
+      </svg>
+    </div>
+    <table class="spec-table">
+      <tr><th>规则</th><th>说明</th></tr>
+      <tr><td>X 轴同步</td><td>无论高音谱有几球、低音谱有几球，所有球的 X 坐标在任意时刻完全相同</td></tr>
+      <tr><td>Y 轴分组</td><td>高音球固定 Y=Y_treble，低音球固定 Y=Y_bass</td></tr>
+      <tr><td>Z 轴独立</td><td>每个球根据目标音符独立计算 Z 位置</td></tr>
+      <tr><td>分裂/合并独立</td><td>两个谱表的分裂合并决策完全独立，互不影响</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ==================== FRAME 13 ==================== -->
+<div class="frame" id="f13">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 13</span>
+    <span class="frame-title">一谱触碰 + 一谱 idle <span class="tag tag-treble">Active</span><span class="tag tag-idle">Idle</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 260" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="260" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="50" x2="380" y2="50"/>
+          <line x1="20" y1="66" x2="380" y2="66"/>
+          <line x1="20" y1="82" x2="380" y2="82"/>
+          <line x1="20" y1="98" x2="380" y2="98"/>
+          <line x1="20" y1="114" x2="380" y2="114"/>
+        </g>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="155" x2="380" y2="155"/>
+          <line x1="20" y1="171" x2="380" y2="171"/>
+          <line x1="20" y1="187" x2="380" y2="187"/>
+          <line x1="20" y1="203" x2="380" y2="203"/>
+          <line x1="20" y1="219" x2="380" y2="219"/>
+        </g>
+        <!-- Treble: has notes, active -->
+        <ellipse cx="200" cy="82" rx="6" ry="4.5" fill="#333"/>
+        <circle cx="200" cy="82" r="8" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="200" cy="82" r="14" fill="none" stroke="var(--treble)" stroke-width="0.5" opacity="0.3"/>
+
+        <!-- Bass: rest, idle ring -->
+        <text x="200" y="195" font-size="22" fill="#444" text-anchor="middle">𝄽</text>
+        <circle cx="200" cy="140" r="12" fill="none" stroke="var(--bass)" stroke-width="2" opacity="0.5" class="anim-pulse"/>
+
+        <!-- X sync -->
+        <line x1="200" y1="35" x2="200" y2="235" stroke="#5588ff" stroke-width="1" stroke-dasharray="4" opacity="0.2"/>
+
+        <text x="100" y="245" font-size="10" fill="#d970ff">高音: Active (实心球触碰)</text>
+        <text x="100" y="257" font-size="10" fill="#ffaa22">低音: Idle (环形漂浮)</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>关键：</strong>即使一个谱表在休止，另一个在弹奏，两组球的 X 值仍然同步。Idle 球以 Ring 形态在休止谱表上方漂浮。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 14 ==================== -->
+<div class="frame" id="f14">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 14</span>
+    <span class="frame-title">连音线 (Tie) — 长按 <span class="tag tag-treble">Case 15</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 180" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="180" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="70" x2="380" y2="70"/>
+          <line x1="20" y1="86" x2="380" y2="86"/>
+          <line x1="20" y1="102" x2="380" y2="102"/>
+          <line x1="20" y1="118" x2="380" y2="118"/>
+          <line x1="20" y1="134" x2="380" y2="134"/>
+        </g>
+        <!-- Tied notes -->
+        <ellipse cx="120" cy="102" rx="6" ry="4.5" fill="#333"/>
+        <ellipse cx="280" cy="102" rx="6" ry="4.5" fill="#333"/>
+        <!-- Tie curve -->
+        <path d="M 126 98 Q 200 80 274 98" stroke="#888" stroke-width="1.5" fill="none"/>
+
+        <!-- Ball staying on the note -->
+        <circle cx="200" cy="102" r="8" fill="var(--treble)" filter="url(#glow-treble)" class="anim-pulse"/>
+
+        <!-- Duration indicator -->
+        <line x1="120" y1="150" x2="280" y2="150" stroke="var(--treble)" stroke-width="2" opacity="0.5"/>
+        <text x="200" y="165" font-size="9" fill="#d970ff" text-anchor="middle">球停留 (微颤) — 不弹起</text>
+        <text x="200" y="55" font-size="10" fill="#888" text-anchor="middle">Tie: 同音延续</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>行为：</strong>球触碰第一个音符后不弹起，保持在 Z=note_z 位置持续到连音结束。期间辉光柔和脉动（emission 在 5~8 间波动），球体微颤（scale ±0.02 振荡）。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 15 ==================== -->
+<div class="frame" id="f15">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 15</span>
+    <span class="frame-title">力度变化 (Dynamics) <span class="tag tag-treble">Case 22</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 180" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="180" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="90" x2="380" y2="90"/>
+          <line x1="20" y1="106" x2="380" y2="106"/>
+          <line x1="20" y1="122" x2="380" y2="122"/>
+          <line x1="20" y1="138" x2="380" y2="138"/>
+          <line x1="20" y1="154" x2="380" y2="154"/>
+        </g>
+
+        <!-- pp ball (small, dim) -->
+        <circle cx="70" cy="122" r="4" fill="var(--treble)" opacity="0.4"/>
+        <text x="70" y="170" font-size="10" fill="#888" text-anchor="middle" font-style="italic">pp</text>
+
+        <!-- p ball -->
+        <circle cx="130" cy="122" r="5.5" fill="var(--treble)" opacity="0.5"/>
+        <text x="130" y="170" font-size="10" fill="#888" text-anchor="middle" font-style="italic">p</text>
+
+        <!-- mp ball -->
+        <circle cx="190" cy="122" r="7" fill="var(--treble)" opacity="0.65" filter="url(#glow-treble)"/>
+        <text x="190" y="170" font-size="10" fill="#888" text-anchor="middle" font-style="italic">mp</text>
+
+        <!-- mf ball -->
+        <circle cx="250" cy="122" r="8" fill="var(--treble)" opacity="0.8" filter="url(#glow-treble)"/>
+        <text x="250" y="170" font-size="10" fill="#888" text-anchor="middle" font-style="italic">mf</text>
+
+        <!-- f ball -->
+        <circle cx="310" cy="122" r="9.5" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <text x="310" y="170" font-size="10" fill="#888" text-anchor="middle" font-style="italic">f</text>
+
+        <!-- ff ball (largest, brightest) -->
+        <circle cx="370" cy="122" r="11" fill="var(--treble)" filter="url(#glow-big)"/>
+        <text x="370" y="170" font-size="10" fill="#888" text-anchor="middle" font-style="italic">ff</text>
+
+        <!-- Crescendo arrow -->
+        <path d="M 50 80 L 380 80" stroke="#44cc88" stroke-width="1" marker-end="url(#arrow)"/>
+        <text x="215" y="75" font-size="10" fill="#44cc88" text-anchor="middle">crescendo →</text>
+      </svg>
+    </div>
+    <table class="spec-table">
+      <tr><th>力度</th><th>Velocity</th><th>球半径</th><th>Emission</th><th>Opacity</th></tr>
+      <tr><td>pp</td><td>20-40</td><td>0.25</td><td>2</td><td>0.4</td></tr>
+      <tr><td>p</td><td>40-60</td><td>0.30</td><td>3</td><td>0.5</td></tr>
+      <tr><td>mp</td><td>60-80</td><td>0.35</td><td>5</td><td>0.65</td></tr>
+      <tr><td>mf</td><td>80-95</td><td>0.40</td><td>7</td><td>0.8</td></tr>
+      <tr><td>f</td><td>95-110</td><td>0.45</td><td>9</td><td>0.9</td></tr>
+      <tr><td>ff</td><td>110-127</td><td>0.50</td><td>12</td><td>1.0</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ==================== FRAME 16 ==================== -->
+<div class="frame" id="f16">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 16</span>
+    <span class="frame-title">乐曲开头 — 球飞入 <span class="tag tag-treble">Case 26</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 180" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="180" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="80" y1="80" x2="380" y2="80"/>
+          <line x1="80" y1="96" x2="380" y2="96"/>
+          <line x1="80" y1="112" x2="380" y2="112"/>
+          <line x1="80" y1="128" x2="380" y2="128"/>
+          <line x1="80" y1="144" x2="380" y2="144"/>
+        </g>
+        <!-- First note -->
+        <ellipse cx="200" cy="112" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- Ball flying in with trail -->
+        <circle cx="30" cy="20" r="3" fill="var(--treble)" opacity="0.15"/>
+        <circle cx="60" cy="35" r="4" fill="var(--treble)" opacity="0.2"/>
+        <circle cx="95" cy="55" r="5" fill="var(--treble)" opacity="0.3"/>
+        <circle cx="130" cy="75" r="6" fill="var(--treble)" opacity="0.5"/>
+        <circle cx="165" cy="95" r="7" fill="var(--treble)" opacity="0.7" filter="url(#glow-treble)"/>
+        <circle cx="200" cy="112" r="8" fill="var(--treble)" filter="url(#glow-treble)"/>
+
+        <!-- Comet trail -->
+        <path d="M 30 20 Q 100 50 200 112" stroke="var(--treble)" stroke-width="2" fill="none" opacity="0.3"/>
+
+        <text x="70" y="170" font-size="10" fill="#888">彗星尾迹飞入 →</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>入场动画：</strong>球从画面左上方飞入，带有彗星尾迹（粒子 + opacity 渐变）。从远到近 scale 从 0.3 → 1.0，opacity 从 0.1 → 1.0。在第一个音符位置精准着陆。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 17 ==================== -->
+<div class="frame" id="f17">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 17</span>
+    <span class="frame-title">乐曲结尾 — 球飞出 <span class="tag tag-idle">Case 25</span></span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 400 180" xmlns="http://www.w3.org/2000/svg">
+        <rect width="400" height="180" fill="#050510"/>
+        <g stroke="#444460" stroke-width="1">
+          <line x1="20" y1="80" x2="320" y2="80"/>
+          <line x1="20" y1="96" x2="320" y2="96"/>
+          <line x1="20" y1="112" x2="320" y2="112"/>
+          <line x1="20" y1="128" x2="320" y2="128"/>
+          <line x1="20" y1="144" x2="320" y2="144"/>
+        </g>
+        <!-- Last note -->
+        <ellipse cx="200" cy="112" rx="6" ry="4.5" fill="#333"/>
+
+        <!-- Ball leaving with fade -->
+        <circle cx="200" cy="112" r="8" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="240" cy="95" r="7" fill="var(--treble)" opacity="0.7" filter="url(#glow-treble)"/>
+        <circle cx="280" cy="75" r="6" fill="var(--treble)" opacity="0.4"/>
+        <circle cx="320" cy="55" r="5" fill="var(--treble)" opacity="0.2"/>
+        <circle cx="355" cy="35" r="4" fill="var(--treble)" opacity="0.1"/>
+
+        <path d="M 200 112 Q 280 60 370 25" stroke="var(--treble)" stroke-width="1.5" fill="none" opacity="0.2"/>
+
+        <text x="280" y="170" font-size="10" fill="#888">→ 渐隐飞出</text>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>退场动画：</strong>最后一次弹跳后，球逐渐升高飞走。scale 从 1.0 → 0.3，emission 从 8 → 0，opacity 渐隐至 0。持续约 2 秒。
+    </div>
+  </div>
+</div>
+
+<!-- ==================== FRAME 18 ==================== -->
+<div class="frame frame-full" id="f18">
+  <div class="frame-header">
+    <span class="frame-num">FRAME 18</span>
+    <span class="frame-title">密集段落 — 多球同时活跃（对应截图 3 效果）</span>
+  </div>
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 800 350" xmlns="http://www.w3.org/2000/svg">
+        <rect width="800" height="350" fill="#050510"/>
+        <!-- Treble staff -->
+        <g stroke="#444460" stroke-width="1">
+          <line x1="40" y1="60" x2="760" y2="60"/>
+          <line x1="40" y1="76" x2="760" y2="76"/>
+          <line x1="40" y1="92" x2="760" y2="92"/>
+          <line x1="40" y1="108" x2="760" y2="108"/>
+          <line x1="40" y1="124" x2="760" y2="124"/>
+        </g>
+        <!-- Bass staff -->
+        <g stroke="#444460" stroke-width="1">
+          <line x1="40" y1="200" x2="760" y2="200"/>
+          <line x1="40" y1="216" x2="760" y2="216"/>
+          <line x1="40" y1="232" x2="760" y2="232"/>
+          <line x1="40" y1="248" x2="760" y2="248"/>
+          <line x1="40" y1="264" x2="760" y2="264"/>
+        </g>
+
+        <!-- Treble: 4-note chord at x=200 -->
+        <ellipse cx="200" cy="64" rx="5" ry="4" fill="#333"/>
+        <ellipse cx="200" cy="80" rx="5" ry="4" fill="#333"/>
+        <ellipse cx="200" cy="100" rx="5" ry="4" fill="#333"/>
+        <ellipse cx="200" cy="120" rx="5" ry="4" fill="#333"/>
+
+        <!-- Treble: 3-note chord at x=400 -->
+        <ellipse cx="400" cy="68" rx="5" ry="4" fill="#333"/>
+        <ellipse cx="400" cy="92" rx="5" ry="4" fill="#333"/>
+        <ellipse cx="400" cy="116" rx="5" ry="4" fill="#333"/>
+
+        <!-- Treble: 2-note at x=600 (merging) -->
+        <ellipse cx="600" cy="76" rx="5" ry="4" fill="#333"/>
+        <ellipse cx="600" cy="108" rx="5" ry="4" fill="#333"/>
+
+        <!-- Bass: 3-note at x=200 -->
+        <ellipse cx="200" cy="208" rx="5" ry="4" fill="#333"/>
+        <ellipse cx="200" cy="232" rx="5" ry="4" fill="#333"/>
+        <ellipse cx="200" cy="256" rx="5" ry="4" fill="#333"/>
+
+        <!-- Bass: rest at x=400 -->
+        <text x="400" y="242" font-size="20" fill="#444" text-anchor="middle">𝄽</text>
+
+        <!-- Bass: 2-note at x=600 -->
+        <ellipse cx="600" cy="216" rx="5" ry="4" fill="#333"/>
+        <ellipse cx="600" cy="248" rx="5" ry="4" fill="#333"/>
+
+        <!-- Treble balls at x=200: 4 active -->
+        <circle cx="200" cy="64" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="200" cy="80" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="200" cy="100" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+        <circle cx="200" cy="120" r="7" fill="var(--treble)" filter="url(#glow-treble)"/>
+
+        <!-- Treble at x=400: 3 active (merged from 4) -->
+        <circle cx="400" cy="68" r="7" fill="var(--treble)" filter="url(#glow-treble)" opacity="0.6"/>
+        <circle cx="400" cy="92" r="7" fill="var(--treble)" filter="url(#glow-treble)" opacity="0.6"/>
+        <circle cx="400" cy="116" r="7" fill="var(--treble)" filter="url(#glow-treble)" opacity="0.6"/>
+
+        <!-- Treble at x=600: 2 active (merged from 3) -->
+        <circle cx="600" cy="76" r="8" fill="var(--treble)" filter="url(#glow-treble)" opacity="0.5"/>
+        <circle cx="600" cy="108" r="8" fill="var(--treble)" filter="url(#glow-treble)" opacity="0.5"/>
+
+        <!-- Bass balls at x=200: 3 active -->
+        <circle cx="200" cy="208" r="7" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="200" cy="232" r="7" fill="var(--bass)" filter="url(#glow-bass)"/>
+        <circle cx="200" cy="256" r="7" fill="var(--bass)" filter="url(#glow-bass)"/>
+
+        <!-- Bass at x=400: idle rings (rest) -->
+        <circle cx="400" cy="175" r="12" fill="none" stroke="var(--bass)" stroke-width="2" opacity="0.4"/>
+        <circle cx="400" cy="175" r="6" fill="none" stroke="var(--bass)" stroke-width="1.5" opacity="0.3"/>
+
+        <!-- Bass at x=600: 2 active -->
+        <circle cx="600" cy="216" r="7" fill="var(--bass)" filter="url(#glow-bass)" opacity="0.5"/>
+        <circle cx="600" cy="248" r="7" fill="var(--bass)" filter="url(#glow-bass)" opacity="0.5"/>
+
+        <!-- Timeline labels -->
+        <text x="200" y="300" font-size="10" fill="#666" text-anchor="middle">Beat 1: 密集和弦</text>
+        <text x="400" y="300" font-size="10" fill="#666" text-anchor="middle">Beat 2: 部分合并+休止</text>
+        <text x="600" y="300" font-size="10" fill="#666" text-anchor="middle">Beat 3: 继续合并</text>
+
+        <!-- Flow indicators -->
+        <text x="300" y="50" font-size="9" fill="#44cc88">4→3 合并</text>
+        <text x="500" y="50" font-size="9" fill="#ffcc44">3→2 合并</text>
+        <text x="300" y="290" font-size="9" fill="#44cc88">3→idle</text>
+        <text x="500" y="290" font-size="9" fill="#ffcc44">idle→2 激活</text>
+
+        <!-- X sync lines -->
+        <line x1="200" y1="55" x2="200" y2="275" stroke="#5588ff" stroke-width="0.5" stroke-dasharray="3" opacity="0.2"/>
+        <line x1="400" y1="55" x2="400" y2="275" stroke="#5588ff" stroke-width="0.5" stroke-dasharray="3" opacity="0.2"/>
+        <line x1="600" y1="55" x2="600" y2="275" stroke="#5588ff" stroke-width="0.5" stroke-dasharray="3" opacity="0.2"/>
+
+        <text x="400" y="335" font-size="11" fill="#555" text-anchor="middle">密集段落完整流程: 分裂→部分合并→一谱idle+另一谱active→重新激活</text>
+      </svg>
+    </div>
+    <div class="flow-diagram">
+      <div class="flow-box" style="background:rgba(217,112,255,0.15);color:var(--treble)">T: 4球</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="background:rgba(217,112,255,0.15);color:var(--treble)">T: 3球</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="background:rgba(217,112,255,0.15);color:var(--treble)">T: 2球</div>
+    </div>
+    <div class="flow-diagram">
+      <div class="flow-box" style="background:rgba(255,170,34,0.15);color:var(--bass)">B: 3球</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="background:rgba(85,136,255,0.15);color:var(--accent)">B: idle(ring)</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="background:rgba(255,170,34,0.15);color:var(--bass)">B: 2球</div>
+    </div>
+  </div>
+</div>
+
+</div><!-- end frame-grid -->
+
+<!-- ==================== EDGE CASE SUMMARY ==================== -->
+<h2 id="edge-cases">全部 28 个边界 Case 一览表</h2>
+
+<div class="frame frame-full">
+  <div class="frame-body" style="overflow-x:auto">
+    <table class="spec-table">
+      <tr>
+        <th>#</th><th>Case 名称</th><th>前状态</th><th>后状态</th><th>动画类型</th><th>对应 Frame</th>
+      </tr>
+      <tr><td>1</td><td>单球→单音符</td><td>1 ball</td><td>1 note</td><td><span class="tag tag-treble">触碰</span></td><td>Frame 4</td></tr>
+      <tr><td>2</td><td>单球→休止</td><td>1 ball</td><td>0 notes</td><td><span class="tag tag-idle">Idle</span></td><td>Frame 5</td></tr>
+      <tr><td>3</td><td>1球→2球</td><td>1 ball</td><td>2 notes</td><td><span class="tag tag-split">分裂</span></td><td>Frame 6</td></tr>
+      <tr><td>4</td><td>1球→3球</td><td>1 ball</td><td>3 notes</td><td><span class="tag tag-split">分裂</span></td><td>Frame 7</td></tr>
+      <tr><td>5</td><td>1球→4+球</td><td>1 ball</td><td>4+ notes</td><td><span class="tag tag-split">分裂</span></td><td>Frame 18</td></tr>
+      <tr><td>6</td><td>2球→1球</td><td>2 balls</td><td>1 note</td><td><span class="tag tag-merge">合并</span></td><td>Frame 8</td></tr>
+      <tr><td>7</td><td>3球→1球</td><td>3 balls</td><td>1 note</td><td><span class="tag tag-merge">合并</span></td><td>Frame 9</td></tr>
+      <tr><td>8</td><td>2球→3球</td><td>2 balls</td><td>3 notes</td><td><span class="tag tag-split">部分分裂</span></td><td>Frame 10</td></tr>
+      <tr><td>9</td><td>3球→2球</td><td>3 balls</td><td>2 notes</td><td><span class="tag tag-merge">部分合并</span></td><td>Frame 11</td></tr>
+      <tr><td>10</td><td>首次出现</td><td>0 balls</td><td>N notes</td><td><span class="tag tag-treble">飞入</span></td><td>Frame 16</td></tr>
+      <tr><td>11</td><td>多球全idle</td><td>N balls</td><td>0 notes</td><td><span class="tag tag-idle">全idle</span></td><td>Frame 5</td></tr>
+      <tr><td>12</td><td>idle→激活</td><td>idle balls</td><td>N notes</td><td><span class="tag tag-split">分裂+下落</span></td><td>Frame 18</td></tr>
+      <tr><td>13</td><td>双谱不对称</td><td>T:1,B:2</td><td>T:3,B:1</td><td><span class="tag tag-treble">独立</span></td><td>Frame 12</td></tr>
+      <tr><td>14</td><td>一谱active一谱idle</td><td>T:active</td><td>B:idle</td><td><span class="tag tag-idle">混合</span></td><td>Frame 13</td></tr>
+      <tr><td>15</td><td>连音线(Tie)</td><td>1 ball on note</td><td>held</td><td><span class="tag tag-treble">停留</span></td><td>Frame 14</td></tr>
+      <tr><td>16</td><td>圆滑线(Slur)</td><td>notes connected</td><td>smooth</td><td><span class="tag tag-treble">滑行</span></td><td>—</td></tr>
+      <tr><td>17</td><td>附点音符</td><td>dotted</td><td>1.5x dur</td><td><span class="tag tag-treble">延长</span></td><td>—</td></tr>
+      <tr><td>18</td><td>跨谱表</td><td>cross-staff</td><td>Y change</td><td><span class="tag tag-treble">跨越</span></td><td>—</td></tr>
+      <tr><td>19</td><td>装饰音</td><td>grace note</td><td>quick touch</td><td><span class="tag tag-treble">闪触</span></td><td>—</td></tr>
+      <tr><td>20</td><td>琶音</td><td>arpeggio</td><td>sequential</td><td><span class="tag tag-split">波浪分裂</span></td><td>—</td></tr>
+      <tr><td>21</td><td>颤音</td><td>trill</td><td>oscillate</td><td><span class="tag tag-treble">振荡</span></td><td>—</td></tr>
+      <tr><td>22</td><td>力度变化</td><td>varying vel</td><td>size change</td><td><span class="tag tag-treble">缩放</span></td><td>Frame 15</td></tr>
+      <tr><td>23</td><td>渐强/渐弱</td><td>cresc/dim</td><td>gradual</td><td><span class="tag tag-treble">渐变</span></td><td>Frame 15</td></tr>
+      <tr><td>24</td><td>同谱分声部</td><td>multi-voice</td><td>sub-color</td><td><span class="tag tag-treble">色调区分</span></td><td>—</td></tr>
+      <tr><td>25</td><td>乐曲结尾</td><td>last note</td><td>fadeout</td><td><span class="tag tag-idle">飞出</span></td><td>Frame 17</td></tr>
+      <tr><td>26</td><td>乐曲开头</td><td>entrance</td><td>fly-in</td><td><span class="tag tag-treble">飞入</span></td><td>Frame 16</td></tr>
+      <tr><td>27</td><td>速度变化</td><td>tempo change</td><td>X speed</td><td><span class="tag tag-idle">间距变化</span></td><td>—</td></tr>
+      <tr><td>28</td><td>拍号变化</td><td>time sig change</td><td>grid adjust</td><td><span class="tag tag-idle">网格调整</span></td><td>—</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ==================== DESIGN TOKENS ==================== -->
+<h2>设计 Token 一致性参考</h2>
+
+<div class="frame-grid">
+  <div class="frame">
+    <div class="frame-header"><span class="frame-num">TOKEN</span><span class="frame-title">颜色系统</span></div>
+    <div class="frame-body">
+      <table class="spec-table">
+        <tr><th>Token</th><th>Hex</th><th>用途</th></tr>
+        <tr><td><div style="display:inline-block;width:16px;height:16px;background:#d970ff;border-radius:4px;vertical-align:middle"></div> Treble</td><td>#D970FF</td><td>高音谱小球</td></tr>
+        <tr><td><div style="display:inline-block;width:16px;height:16px;background:#ffaa22;border-radius:4px;vertical-align:middle"></div> Bass</td><td>#FFAA22</td><td>低音谱小球</td></tr>
+        <tr><td><div style="display:inline-block;width:16px;height:16px;background:#5588ff;border-radius:4px;vertical-align:middle"></div> Accent</td><td>#5588FF</td><td>UI 强调色</td></tr>
+        <tr><td><div style="display:inline-block;width:16px;height:16px;background:#44cc88;border-radius:4px;vertical-align:middle"></div> Split</td><td>#44CC88</td><td>分裂标记</td></tr>
+        <tr><td><div style="display:inline-block;width:16px;height:16px;background:#ffcc44;border-radius:4px;vertical-align:middle"></div> Merge</td><td>#FFCC44</td><td>合并标记</td></tr>
+        <tr><td><div style="display:inline-block;width:16px;height:16px;background:#666680;border-radius:4px;vertical-align:middle"></div> Staff</td><td>#666680</td><td>五线谱线</td></tr>
+        <tr><td><div style="display:inline-block;width:16px;height:16px;background:#0a0a1a;border-radius:4px;vertical-align:middle;border:1px solid #333"></div> BG</td><td>#0A0A1A</td><td>夜空背景</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="frame">
+    <div class="frame-header"><span class="frame-num">TOKEN</span><span class="frame-title">尺寸系统</span></div>
+    <div class="frame-body">
+      <table class="spec-table">
+        <tr><th>Token</th><th>Blender Unit</th><th>说明</th></tr>
+        <tr><td>staff_space</td><td>1.0</td><td>基准单位（线间距）</td></tr>
+        <tr><td>line_width</td><td>0.04</td><td>谱线粗细</td></tr>
+        <tr><td>ball_radius_active</td><td>0.4</td><td>触碰态球半径</td></tr>
+        <tr><td>ball_radius_idle</td><td>1.2</td><td>Idle Ring 半径</td></tr>
+        <tr><td>ring_thickness</td><td>0.1</td><td>Ring 壁厚</td></tr>
+        <tr><td>bounce_height</td><td>3.0</td><td>弹跳最高点</td></tr>
+        <tr><td>split_distance</td><td>1.5</td><td>分裂提前距离</td></tr>
+        <tr><td>staff_gap</td><td>4.0</td><td>两谱表间距</td></tr>
+        <tr><td>note_head_w</td><td>0.8</td><td>音符头宽度</td></tr>
+        <tr><td>stem_length</td><td>3.5</td><td>符干长度</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== STATE MACHINE ==================== -->
+<h2>小球状态机</h2>
+<div class="frame frame-full">
+  <div class="frame-body">
+    <div class="frame-canvas">
+      <svg viewBox="0 0 800 300" xmlns="http://www.w3.org/2000/svg">
+        <rect width="800" height="300" fill="#050510"/>
+
+        <!-- States -->
+        <rect x="50" y="110" width="100" height="40" rx="20" fill="none" stroke="var(--treble)" stroke-width="2"/>
+        <text x="100" y="135" font-size="12" fill="var(--treble)" text-anchor="middle" font-weight="600">Active</text>
+
+        <rect x="250" y="110" width="100" height="40" rx="20" fill="none" stroke="var(--accent)" stroke-width="2"/>
+        <text x="300" y="135" font-size="12" fill="var(--accent)" text-anchor="middle" font-weight="600">Idle (Ring)</text>
+
+        <rect x="450" y="110" width="100" height="40" rx="20" fill="none" stroke="var(--success)" stroke-width="2"/>
+        <text x="500" y="135" font-size="12" fill="var(--success)" text-anchor="middle" font-weight="600">Splitting</text>
+
+        <rect x="650" y="110" width="100" height="40" rx="20" fill="none" stroke="var(--warning)" stroke-width="2"/>
+        <text x="700" y="135" font-size="12" fill="var(--warning)" text-anchor="middle" font-weight="600">Merging</text>
+
+        <rect x="350" y="20" width="100" height="40" rx="20" fill="none" stroke="#888" stroke-width="1.5"/>
+        <text x="400" y="45" font-size="12" fill="#888" text-anchor="middle" font-weight="600">Spawn</text>
+
+        <rect x="350" y="220" width="100" height="40" rx="20" fill="none" stroke="#555" stroke-width="1.5"/>
+        <text x="400" y="245" font-size="12" fill="#555" text-anchor="middle" font-weight="600">Despawn</text>
+
+        <!-- Transitions -->
+        <!-- Spawn → Active -->
+        <path d="M 380 60 Q 200 80 150 110" stroke="#888" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+        <text x="240" y="80" font-size="9" fill="#888">first note</text>
+
+        <!-- Active → Idle -->
+        <path d="M 150 130 L 250 130" stroke="#5588ff" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+        <text x="200" y="125" font-size="9" fill="#5588ff">rest</text>
+
+        <!-- Idle → Active -->
+        <path d="M 250 130 Q 200 160 150 140" stroke="var(--treble)" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+        <text x="185" y="165" font-size="9" fill="var(--treble)">note appears</text>
+
+        <!-- Active → Splitting -->
+        <path d="M 150 145 Q 300 200 450 145" stroke="var(--success)" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+        <text x="300" y="190" font-size="9" fill="var(--success)">N_next > N_current</text>
+
+        <!-- Splitting → Active -->
+        <path d="M 450 115 Q 300 80 150 115" stroke="var(--treble)" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+        <text x="300" y="95" font-size="9" fill="var(--treble)">split complete</text>
+
+        <!-- Active → Merging -->
+        <path d="M 150 150 Q 400 250 650 150" stroke="var(--warning)" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+        <text x="400" y="215" font-size="9" fill="var(--warning)">N_next &lt; N_current</text>
+
+        <!-- Merging → Active -->
+        <path d="M 650 110 Q 400 50 150 110" stroke="var(--treble)" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+        <text x="400" y="65" font-size="9" fill="var(--treble)">merge complete</text>
+
+        <!-- Active → Despawn -->
+        <path d="M 100 150 Q 200 250 350 240" stroke="#555" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+        <text x="200" y="235" font-size="9" fill="#555">end of piece</text>
+
+        <!-- Arrow marker -->
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#888"/>
+          </marker>
+        </defs>
+      </svg>
+    </div>
+    <div class="note-block">
+      <strong>状态机说明：</strong><br>
+      <strong>Spawn</strong> → 乐曲开始，球飞入。<br>
+      <strong>Active</strong> → 球触碰音符，实心发光。可转换为 Idle（休止）、Splitting（分裂）、Merging（合并）。<br>
+      <strong>Idle</strong> → Ring 形漂浮，遇到音符时转回 Active。<br>
+      <strong>Splitting</strong> → 膨胀分裂为多球，完成后所有子球进入 Active。<br>
+      <strong>Merging</strong> → 多球靠拢合并为少数球，完成后进入 Active。<br>
+      <strong>Despawn</strong> → 乐曲结束，球渐隐飞出。
+    </div>
+  </div>
+</div>
+
+<h2>Figma 导入说明</h2>
+<div class="frame frame-full">
+  <div class="frame-body">
+    <div class="note-block">
+      <strong>如何将此设计文稿导入 Figma：</strong><br><br>
+      1. 在浏览器中打开此 HTML 文件，截取每个 Frame 的 SVG 图形<br>
+      2. 或直接复制 SVG 代码粘贴到 Figma（Figma 原生支持 SVG 粘贴）<br>
+      3. 在 Figma 中每个 Frame 对应一个 Page 或 Section<br>
+      4. 使用上方的 Design Token 保持颜色和尺寸一致性<br><br>
+      <strong>Figma Dev MCP OAuth 认证步骤（如需自动创建文件）：</strong><br>
+      1. 在 Cursor 中触发 Figma Dev MCP 的 mcp_auth<br>
+      2. 浏览器会弹出 Figma OAuth 登录页面<br>
+      3. 登录并授权后，MCP 服务器获取 token<br>
+      4. 之后可使用 create_new_file 和 use_figma 工具
+    </div>
+  </div>
+</div>
+
+<p style="text-align:center;color:#444;margin-top:48px;font-size:12px">
+  MelodyViz Design Specification v1.0 — Generated for Figma import
+</p>
+
+</div>
+</body>
+</html>
