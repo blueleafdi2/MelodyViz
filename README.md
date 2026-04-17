@@ -1,130 +1,80 @@
-# MelodyViz
+# MelodyViz V3 — Automated Music Visualization
 
-**Music-to-3D-Animation**: Input any music file, automatically generate a Blender animation of glowing balls bouncing on musical notes.
+Automated pipeline that converts MIDI music into Blender 3D animations with bouncing projectiles hitting sheet music notes in sync with the beat.
 
-## How It Works
-
-MelodyViz uses a **two-phase pipeline**:
+## Architecture
 
 ```
-Phase 1: Preprocessing (System Python)
-  Audio/MIDI file
-    ├─ MIDI → pretty_midi → NoteEvent list
-    └─ Audio → librosa onset_detect + CQT pitch → NoteEvent list
-                          ↓
-                  Animation Planner
-                          ↓
-                animation_data.json
-
-Phase 2: Blender Building (bpy)
-  animation_data.json
-    → Staff Lines + Bar Lines (Grand Staff layout)
-    → Note Markers (head + stem, instanced)
-    → Ball Animation (keyframed + emission)
-    → Camera Follow (tracks ball X)
-    → Audio Import (Sequencer + AUDIO_SYNC)
-    → Compositor Bloom (Glare node)
+MIDI file + SVG files (NoteHeads + Rest)
+         │
+         ├─ midi_analyzer.py    Parse MIDI: timing, pitch, track
+         │
+         ├─ scene_scripts.py    Blender Python templates for each step
+         │
+         └─ pipeline.py         Orchestrator: 11-step build
+               │
+               ├─ Clear scene, setup render (1080×1920, 60fps, Cycles)
+               ├─ Import SVGs → NoteHeads(91) + NoteSymbles + NoteLines
+               ├─ Create materials (Engery Trail, NoteHeads, Note Assets, Ground Plane)
+               ├─ Scene objects (Plane, Camera, CameraController, Lights)
+               ├─ Projectiles (ProjectileHead, ProjectileBottom, Taper curves)
+               ├─ Read note positions from imported SVGs
+               ├─ Generate bounce keyframes (MIDI timing → parabolic arcs)
+               ├─ Camera follow animation
+               └─ Import audio to Sequencer
 ```
-
-### Coordinate System
-
-```
-X = time (left → right)
-Z = pitch (down → up, staff stands vertical like a wall)
-Y = depth (camera at -Y, looking toward +Y)
-
-Grand Staff:
-  Treble staff: Z = 6..10 (upper)
-  Gap:          Z = 4..6  (Middle C area)
-  Bass staff:   Z = 0..4  (lower)
-  Y separation: treble Y=0, bass Y=1.5
-```
-
-### Visual Style
-
-- Dark navy/black background
-- Glowing balls with bloom halos (Compositor Glare)
-- Pink-purple for treble, orange-gold for bass
-- Ball emission strength dynamically keyframed (brighter on note contact)
-- Staff lines with subtle metallic emission
-- Note heads with slight emission (visible in dark scene)
-- Camera follows ball movement along X axis
 
 ## Quick Start
 
-### 1. Install dependencies
+### Prerequisites
+- Blender 4.5+ with MCP addon enabled (port 9877)
+- Python 3.10+
+- MIDI file and pre-processed SVG files in `assets/`
 
+### Run the full pipeline
 ```bash
-cd MelodyViz
-pip install -e .
+python -m melody_viz.v3.pipeline --port 9877
 ```
 
-### 2. Process your music file
-
-```bash
-python -m melody_viz "/path/to/music.wav" -o /tmp/animation_data.json
-python -m melody_viz "/path/to/music.mid" -o /tmp/animation_data.json
-```
-
-### 3. Build the Blender scene
-
-**Via Blender MCP**:
+### Run individual steps
 ```python
-exec(open('/path/to/MelodyViz/blender/scene_builder.py').read())
-# Then call: build_scene('/tmp/animation_data.json')
+from melody_viz.v3.blender_conn import BlenderConnection
+from melody_viz.v3 import scene_scripts as S
+
+blender = BlenderConnection(port=9877)
+blender.execute_and_print(S.script_clear_scene())
+blender.execute_and_print(S.script_import_noteheads_svg("assets/svg/TheDawn_NoteHeads.svg"))
 ```
 
-**Command line**:
-```bash
-blender --background --python blender/scene_builder.py -- /tmp/animation_data.json
-```
+## Reference Project
 
-The audio file is automatically imported into Blender's Sequencer with `AUDIO_SYNC` mode, so playback stays perfectly synced with the animation.
+Based on `TheDawn-complete-base.blend` (Project A), which uses:
+- The Dawn by Dreamtale (piano arrangement, 70 BPM)
+- SVG-imported sheet music scaled 20.88×
+- CURVE-type projectiles with Taper and Emission material
+- Cycles renderer with compositor bloom
+- 1080×1920 portrait, 60fps, 1900 frames
 
-## Audio Processing
-
-| Input | Method | Accuracy |
-|-------|--------|----------|
-| MIDI (.mid) | Direct parse via `pretty_midi` | Frame-perfect |
-| Audio (WAV/MP3/FLAC) | `librosa.onset.onset_detect` + CQT spectral peaks | ±1 frame (±42ms @24fps) |
-
-Onset detection parameters tuned for musical accuracy:
-- `aggregate=median` for robustness against noise
-- `backtrack=True` to find true onset start
-- `delta=0.07` to capture softer notes
-- Polyphonic pitch via CQT peak picking (up to 4 simultaneous notes)
-
-## Project Structure
+## Files
 
 ```
-MelodyViz/
-├── melody_viz/               # Phase 1: Python preprocessing
-│   ├── cli.py                # CLI entry point
-│   ├── audio_processor.py    # Audio → NoteEvents (onset + pitch)
-│   ├── midi_parser.py        # MIDI → NoteEvents (pretty_midi)
-│   ├── animation_planner.py  # NoteEvents → AnimationData JSON
-│   └── utils.py              # Music theory, coordinates, trajectory
-├── blender/                  # Phase 2: Blender scene builder
-│   └── scene_builder.py      # JSON → 3D scene (bpy only)
-├── docs/
-│   ├── PRD.md                # Product requirements
-│   ├── TD.md                 # Technical design
-│   └── design-spec.html      # Interactive design spec
-├── requirements.txt
-├── setup.py
-└── README.md
+assets/
+├── midi/TheDawn.mid         MIDI file (2 tracks, 642 notes)
+├── svg/
+│   ├── TheDawn_NoteHeads.svg   91 note head paths
+│   ├── TheDawn_Rest.svg        92 symbol/line paths
+│   └── TheDawn_Full.svg        Complete sheet music
+└── reference_data/
+    ├── project_a_animation.json    Extracted Project A animation data
+    └── project_b_noteheads.json    Note head positions from Project B
+
+melody_viz/v3/
+├── blender_conn.py      Direct TCP to Blender MCP addon
+├── midi_analyzer.py     Pure-Python MIDI parser
+├── scene_scripts.py     Blender code templates
+└── pipeline.py          Main orchestrator
+
+docs/
+├── ANALYSIS.md          Project A structure analysis
+└── V3_SUMMARY.md        Build results and verification
 ```
-
-## Dependencies
-
-### Phase 1 (System Python)
-- `librosa` — onset detection, CQT, pitch tracking
-- `pretty_midi` — MIDI parsing
-- `numpy`, `soundfile` — audio I/O
-
-### Phase 2 (Blender Python)
-- `bpy` (built-in) — no external dependencies
-
-## License
-
-MIT

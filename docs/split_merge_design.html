@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MelodyViz Split / Merge Design</title>
+  <style>
+    :root {
+      --bg: #111417;
+      --panel: #1b2127;
+      --panel-2: #242d36;
+      --text: #eef3f7;
+      --muted: #9fb0bf;
+      --line: #33404d;
+      --accent: #ffb703;
+      --accent-2: #ff6b6b;
+      --treble: #ef7bff;
+      --bass: #ffb84d;
+      --ok: #7bd389;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(239,123,255,0.12), transparent 28%),
+        radial-gradient(circle at top right, rgba(255,183,3,0.12), transparent 30%),
+        linear-gradient(180deg, #12161b, #0c1014 70%);
+      color: var(--text);
+    }
+    main {
+      width: min(1180px, calc(100vw - 48px));
+      margin: 24px auto 64px;
+      display: grid;
+      gap: 20px;
+    }
+    section {
+      background: linear-gradient(180deg, rgba(36,45,54,0.9), rgba(27,33,39,0.92));
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 18px;
+      padding: 20px 22px;
+      box-shadow: 0 18px 45px rgba(0,0,0,0.28);
+    }
+    h1, h2 { margin: 0 0 12px; }
+    h1 { font-size: 32px; }
+    h2 { font-size: 20px; }
+    p, li { color: var(--muted); line-height: 1.65; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: rgba(10,14,18,0.45);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .tag {
+      display: inline-block;
+      margin-bottom: 10px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255,183,3,0.12);
+      color: var(--accent);
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    code {
+      padding: 0.12em 0.35em;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+    }
+    svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #0c1014, #111820);
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      margin-top: 12px;
+    }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .legend i {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <div class="tag">Core Rule</div>
+      <h1>Split / Merge 必须发生在音符接触帧</h1>
+      <p>主球的“状态切换”发生在事件结点，而不是发生在两音符之间的半空。也就是说，球在当前音符落点 <code>t(i)</code> 接触后，才决定下一段出发时是 <strong>单路继续</strong>、<strong>从当前落点分裂</strong>，还是在下一个落点 <code>t(i+1)</code> 汇合。这样就不会出现“分身从半空红框里突然冒出来”的问题。</p>
+    </section>
+
+    <section>
+      <h2>事件结点模型</h2>
+      <svg viewBox="0 0 980 360" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+            <path d="M0,0 L10,5 L0,10 Z" fill="#ff6b6b"/>
+          </marker>
+          <marker id="arrow2" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+            <path d="M0,0 L10,5 L0,10 Z" fill="#ffb703"/>
+          </marker>
+        </defs>
+        <g stroke="#2d3945" stroke-width="2">
+          <line x1="60" y1="120" x2="920" y2="120"/>
+          <line x1="60" y1="145" x2="920" y2="145"/>
+          <line x1="60" y1="170" x2="920" y2="170"/>
+          <line x1="60" y1="195" x2="920" y2="195"/>
+          <line x1="60" y1="220" x2="920" y2="220"/>
+        </g>
+        <g fill="#f5f7fa">
+          <ellipse cx="220" cy="185" rx="12" ry="8"/>
+          <ellipse cx="470" cy="165" rx="12" ry="8"/>
+          <ellipse cx="470" cy="205" rx="12" ry="8"/>
+          <ellipse cx="740" cy="185" rx="12" ry="8"/>
+        </g>
+        <g fill="#ffb703" stroke="#ffb703" stroke-width="3" marker-end="url(#arrow2)">
+          <path d="M220 185 C300 90, 390 120, 470 165" fill="none"/>
+          <path d="M220 185 C310 140, 400 240, 470 205" fill="none"/>
+        </g>
+        <g fill="#ff6b6b" stroke="#ff6b6b" stroke-width="3" marker-end="url(#arrow)">
+          <path d="M470 165 C550 120, 640 160, 740 185" fill="none"/>
+          <path d="M470 205 C570 250, 650 220, 740 185" fill="none"/>
+        </g>
+        <g fill="#eef3f7">
+          <circle cx="220" cy="185" r="18" fill="#ffb84d"/>
+          <circle cx="470" cy="165" r="12" fill="#ffb84d"/>
+          <circle cx="470" cy="205" r="12" fill="#ffb84d"/>
+          <circle cx="740" cy="185" r="18" fill="#ffb84d"/>
+        </g>
+        <g font-size="16" fill="#eef3f7" font-family="sans-serif">
+          <text x="180" y="60">事件 A: 单球触达，立刻分裂</text>
+          <text x="410" y="85">事件 B: 两球独立飞行</text>
+          <text x="685" y="60">事件 C: 接触时合并</text>
+          <text x="192" y="260">split happens here</text>
+          <text x="685" y="260">merge happens here</text>
+        </g>
+      </svg>
+      <div class="legend">
+        <span><i style="background:#ffb703"></i> 出发段：当前触点决定下一段需要几条支路</span>
+        <span><i style="background:#ff6b6b"></i> 汇合段：多球在目标音符接触帧重合并收束</span>
+        <span><i style="background:#ffb84d"></i> review ball：主校验对象</span>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="tag">Curve</div>
+        <h2>Curve 的优雅做法</h2>
+        <p>不要把整首歌强塞进一条“永生曲线”。更稳的方式是：</p>
+        <ul>
+          <li>Projectile 继续用长曲线做参考尾迹。</li>
+          <li>真正负责分裂/合并判定的是 <strong>event-driven review balls</strong>。</li>
+          <li>每个事件间只计算一段局部抛物段，出发点和终点都绑定到音符事件。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="tag">Split</div>
+        <h2>分裂规则</h2>
+        <ul>
+          <li>在当前音符触达帧读取 <code>next_event.count</code>。</li>
+          <li>如果下一列音符数更大，就在当前落点复制子 ball。</li>
+          <li>复制体在当前帧共享完全相同的 <code>x/y/z</code>，下一帧再沿不同局部段飞出。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="tag">Merge</div>
+        <h2>合并规则</h2>
+        <ul>
+          <li>多球在飞行段上保持独立。</li>
+          <li>到达目标音符帧时，如果目标列数量减少，多球在目标点重合。</li>
+          <li>其中一个 ball 成为 survivor，其他 ball 在接触后 1 帧收缩并隐藏。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="tag">Complex Case</div>
+        <h2>复杂情况</h2>
+        <ul>
+          <li>1 → 3：当前触点直接裂出 3 路，按目标音符高低排序分配。</li>
+          <li>3 → 1：3 路保持独立飞到同一目标点，在目标帧汇合。</li>
+          <li>2 → 3 → 2：中间事件先 split，再在下一事件 merge，始终只在事件帧切换状态。</li>
+          <li>双轨道独立：高音谱和低音谱各自决策，但同 staff 内所有 ball 的 x 由同一对事件帧决定，因此天然同 x。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="tag">Implementation</div>
+        <h2>代码落地</h2>
+        <ul>
+          <li><code>mapped_events</code> 作为唯一真相源。</li>
+          <li>review ball tracks 用动态 birth / death 管理实例。</li>
+          <li>projectile 暂时保留，后续再迁到同样的 event graph。</li>
+          <li>Sequencer 波形保持可见，方便逐帧比对。</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
